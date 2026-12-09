@@ -102,7 +102,7 @@ struct CorrectionSolverTests {
             let (corrected, report) = solver.correct(level: level, links: captured.links)
             #expect(report.worstResidual <= eighth,
                     "\(level.name): worst residual \(LengthFormatter.standard.signedInches(report.worstResidual)) exceeds 1/8 inch")
-            #expect(report.meetsAccuracyTarget, "\(level.name) should meet the accuracy target")
+            #expect(report.readingsAreConsistent, "\(level.name)'s readings should all be satisfied")
             #expect(report.conflicts.isEmpty, "\(level.name): consistent readings should not conflict")
 
             // Each measurement's own stored residual agrees.
@@ -165,7 +165,7 @@ struct CorrectionSolverTests {
             #expect(abs(a.current.length - b.current.length) < 1e-6,
                     "a second solve should be idempotent")
         }
-        #expect(report2.meetsAccuracyTarget)
+        #expect(report2.readingsAreConsistent)
     }
 
     @Test("Excluding a reading changes the result and leaves the rest consistent")
@@ -190,7 +190,7 @@ struct CorrectionSolverTests {
         let (withoutOne, reportLess) = solver.correct(level: captured.levels[li], links: captured.links)
         #expect(!reportLess.appliedMeasurementIDs.contains(excludedID))
         #expect(reportLess.appliedMeasurementIDs.count < reportAll.appliedMeasurementIDs.count)
-        #expect(reportLess.meetsAccuracyTarget, "the remaining readings should still be satisfied")
+        #expect(reportLess.readingsAreConsistent, "the remaining readings should still be satisfied")
         #expect(withAll.rooms.count == withoutOne.rooms.count)
     }
 
@@ -212,8 +212,12 @@ struct CorrectionSolverTests {
         #expect(!report.conflicts.isEmpty, "the bad reading should be reported")
         let worst = report.conflicts.first!
         #expect(abs(worst.residual) > Length.fromInches(4.0))
-        #expect(worst.explanation.contains("likely mis-measurement"))
+        // The message must offer both explanations — a bad reading, or a house that is not
+        // the shape the model assumes — rather than assuming the person got it wrong.
         #expect(worst.explanation.contains("reference-edge"))
+        #expect(worst.explanation.contains("not the shape")
+                || worst.explanation.contains("bow")
+                || worst.explanation.contains("contradicts"))
     }
 
     @Test("Two readings of the same wall that disagree are both flagged")
@@ -241,7 +245,7 @@ struct CorrectionSolverTests {
         #expect(ids.contains(existing.id) || ids.contains(duplicate.id),
                 "a direct contradiction should be reported")
         #expect(report.conflicts.contains { $0.explanation.contains("contradicts") })
-        #expect(!report.meetsAccuracyTarget, "an unsatisfiable pair must not claim the target is met")
+        #expect(!report.readingsAreConsistent, "an unsatisfiable pair must not claim the readings agree")
     }
 
     @Test("Unmeasured walls stay plausible when only some walls are measured")
@@ -263,7 +267,7 @@ struct CorrectionSolverTests {
 
         let solver = CorrectionSolver()
         let (corrected, report) = solver.correct(level: captured.levels[li], links: captured.links)
-        #expect(report.meetsAccuracyTarget)
+        #expect(report.readingsAreConsistent)
 
         let room = corrected.rooms.first { $0.name == "Primary Bedroom" }!
         let truthRoom = truth.levels[li].rooms.first { $0.name == "Primary Bedroom" }!

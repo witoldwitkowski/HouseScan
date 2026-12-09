@@ -385,3 +385,47 @@ seventeen feet. A single reading taken at the wall says nothing whatever about t
 treating it as the ceiling height discards the most distinctive thing about the room on the
 strength of a measurement that does not bear on it. A ridge reading, when there is one, is
 used directly.
+
+## D24 — Measurement error and construction error are tracked separately
+
+**What.** `SolverWeights.constructionSigma` (default ¼″) describes how far a real wall
+departs from the straight vertical plane the model draws: bow along its length, lean out of
+plumb, uneven thickness. It sits alongside `laserSigma` (3 mm), which describes the meter.
+Every wall gets a `WallAccuracy` carrying both, added in quadrature, with a 95% interval and
+a `limitedBy` verdict of `.measurement`, `.construction` or `.both`.
+
+**Why.** The two were confounded, and the confusion had three visible consequences.
+
+1. **The report claimed an accuracy it had not established.** `meetsAccuracyTarget` was
+   `worstResidual ≤ ⅛″` — a goodness-of-fit statistic. A room measured once agrees with
+   itself perfectly and is barely known at all. It now asks the different question of how far
+   each dimension could actually be out, and `readingsAreConsistent` carries the old meaning
+   under an honest name.
+2. **The solver blamed the user for the house being crooked.** Any residual over ⅛″ was
+   reported as "a likely mis-measurement". But a stud wall bows a quarter of an inch over
+   sixteen feet, so two perfectly good readings taken at different heights legitimately
+   disagree by more than that. The threshold is now `2√(laserσ² + constructionσ²)`, and
+   where a reading really is unsatisfiable the message offers both explanations.
+3. **Nothing said where more work would help.** The covariance tells you: a wall limited by
+   construction is as good as it will ever get, and another reading is wasted effort.
+
+**How the uncertainty is obtained.** With `weight = 1/σ`, the normal matrix `JᵀWJ` the solve
+already forms every iteration *is* the Fisher information, so its inverse is the covariance
+of the fitted node positions. A wall's inside length is a function of two of those positions,
+so its variance is `gᵀΣg` — standard propagation, no new machinery. The solve was discarding
+the matrix; it is now rebuilt once at the answer. This falls out correctly: on the fixture, a
+kitchen stripped of every reading shows ±3.45″ on its far wall but ±0.52″ on the wall it
+shares with the measured living room next door, because the covariance carries information
+through the shared geometry.
+
+**What is still not modelled.** The geometry cannot *represent* a bowed or leaning wall —
+walls are straight segments extruded vertically, one thickness each, and a level is a single
+elevation. Construction error therefore appears only as a tolerance on each dimension, never
+as shape. The inventory report says so in as many words, because a figure quoted without that
+caveat invites someone to treat a plan dimension as true everywhere along the wall. Modelling
+bow properly would need readings at several points along a wall and a curved wall type;
+`CeilingSurface` is the precedent for how that would be done if it is ever wanted.
+
+**Alternatives.** Widening `laserSigma` to swallow construction error was rejected: it would
+have produced the same total tolerance while making the solver trust good readings less, and
+it would still have had nothing to say about which walls are worth re-measuring.

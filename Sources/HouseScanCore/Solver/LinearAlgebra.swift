@@ -89,3 +89,23 @@ public enum LinearAlgebra {
         return sorted.count % 2 == 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid]
     }
 }
+
+extension LinearAlgebra {
+    /// Inverts a symmetric positive-definite matrix by solving against each unit vector.
+    ///
+    /// Used for the parameter covariance after a least-squares fit, where the matrix is the
+    /// normal matrix JᵀWJ. Falls back to LU if the Cholesky factorisation fails, which it
+    /// can when a node is barely constrained.
+    public static func invertSPD(_ a: [[Double]]) -> [[Double]]? {
+        let n = a.count
+        guard n > 0, a.allSatisfy({ $0.count == n }) else { return nil }
+        var inverse = [[Double]](repeating: [Double](repeating: 0, count: n), count: n)
+        for column in 0..<n {
+            var unit = [Double](repeating: 0, count: n)
+            unit[column] = 1
+            guard let solution = solveSPD(a, unit) ?? solveLU(a, unit) else { return nil }
+            for row in 0..<n { inverse[row][column] = solution[row] }
+        }
+        return inverse
+    }
+}

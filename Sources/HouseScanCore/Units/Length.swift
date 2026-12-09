@@ -62,6 +62,31 @@ public struct LengthFormatter: Sendable {
         return out
     }
 
+    /// A tolerance, unsigned, for writing after a "±".
+    ///
+    /// Unlike `signedInches` this drops a zero whole-inches part, so half an inch reads as
+    /// `½″` rather than `0 ½″`, and it gives millimetres alongside because a tolerance below
+    /// an inch is where the metric figure is the easier one to judge.
+    public func tolerance(_ metres: Double, includeMetric: Bool = true) -> String {
+        let totalInches = abs(metres) / Length.metresPerInch
+        let steps = Int((totalInches * Double(fractionDenominator)).rounded())
+        let whole = steps / fractionDenominator
+        let frac = steps % fractionDenominator
+
+        var imperial = ""
+        if whole > 0 { imperial += "\(whole)" }
+        if frac > 0 {
+            if whole > 0 { imperial += " " }
+            imperial += Self.fractionGlyph(numerator: frac, denominator: fractionDenominator)
+        }
+        if imperial.isEmpty { imperial = "0" }
+        imperial += "″"
+
+        guard includeMetric else { return imperial }
+        let millimetres = abs(metres) * 1000
+        return "\(imperial) / \(String(format: "%.0f", millimetres)) mm"
+    }
+
     // MARK: - Metric
 
     /// Centimetres with one decimal, e.g. `437.2 cm`.

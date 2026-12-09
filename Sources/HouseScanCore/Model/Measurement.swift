@@ -46,6 +46,24 @@ public enum MeasurementTarget: Codable, Sendable, Hashable {
     /// Anything else, between two named features.
     case pointToPoint(from: FeatureRef, to: FeatureRef)
 
+    /// Identifies *what* is being measured, so two readings of the same thing can be
+    /// recognised as such.
+    ///
+    /// Distinct from the solver's `scalarKey`, which deliberately groups only the scalars it
+    /// handles before the position solve and lumps everything else together.
+    public var identityKey: String {
+        switch self {
+        case .wallLength(let w): "wallLength/\(w)"
+        case .diagonal(let a, let b): "diagonal/\(min("\(a)", "\(b)"))/\(max("\(a)", "\(b)"))"
+        case .ceilingHeight(let r): "ceiling/\(r)"
+        case .ridgeHeight(let r): "ridge/\(r)"
+        case .ceilingHeightAt(let r, let f): "ceilingAt/\(r)/\(f)"
+        case .wallThickness(let w, let side): "thickness/\(w)/\(side)"
+        case .openingDimension(let o, let d): "opening/\(o)/\(d.rawValue)"
+        case .pointToPoint(let a, let b): "point/\(min("\(a)", "\(b)"))/\(max("\(a)", "\(b)"))"
+        }
+    }
+
     public var primaryWallID: WallID? {
         switch self {
         case .wallLength(let w): w

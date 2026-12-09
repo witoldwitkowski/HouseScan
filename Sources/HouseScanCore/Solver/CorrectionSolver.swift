@@ -18,6 +18,19 @@ public struct SolverWeights: Sendable {
     public var parallelSigma: Double
     /// Soft constraint keeping shared walls at the measured thickness apart.
     public var sharedWallSigma: Double
+    /// How far a real wall departs from the straight line the model draws between its
+    /// corners: bow along its length, lean out of plumb, and thickness that varies.
+    ///
+    /// This is **not** measurement error. A tape and a laser can both be perfectly right and
+    /// still disagree, because a stud wall bows a quarter of an inch over sixteen feet and
+    /// leans a little off plumb, so a reading taken at the skirting and one taken at head
+    /// height are measuring genuinely different distances. Modelling walls as straight
+    /// vertical planes means that difference has nowhere to go, and without this term the
+    /// solver blames the person holding the meter.
+    ///
+    /// A quarter of an inch is ordinary for competent stud-and-plasterboard work. Raise it
+    /// for an old house with lath and plaster, lower it for new concrete.
+    public var constructionSigma: Double
     /// Corners within this angle of 90° are nudged square.
     public var squarenessThreshold: Double
     /// Walls within this angle of parallel are nudged parallel.
@@ -30,6 +43,7 @@ public struct SolverWeights: Sendable {
         squarenessSigma: Double = 0.20,
         parallelSigma: Double = 0.25,
         sharedWallSigma: Double = 0.01,
+        constructionSigma: Double = 0.006, // about a quarter of an inch
         squarenessThreshold: Double = Angle.radians(12),
         parallelThreshold: Double = Angle.radians(8)
     ) {
@@ -39,6 +53,7 @@ public struct SolverWeights: Sendable {
         self.squarenessSigma = squarenessSigma
         self.parallelSigma = parallelSigma
         self.sharedWallSigma = sharedWallSigma
+        self.constructionSigma = constructionSigma
         self.squarenessThreshold = squarenessThreshold
         self.parallelThreshold = parallelThreshold
     }
@@ -86,9 +101,110 @@ public struct CorrectionReport: Sendable {
     public var appliedMeasurementIDs: [MeasurementID]
     public var notes: [String]
 
-    /// Every measured distance agrees to within an eighth of an inch.
+    /// How well each wall's inside length is actually known.
+    public var accuracy: [WallAccuracy] = []
+
+    /// Whether every wall is known to within an inch, at 95% confidence.
+    ///
+    /// This is an accuracy claim, not a goodness-of-fit one. `worstResidual` only says the
+    /// readings agree with each other; a room measured once agrees with itself perfectly and
+    /// is still only as good as that single reading. This asks the different question of how
+    /// far each dimension could be out.
     public var meetsAccuracyTarget: Bool {
+        guard !accuracy.isEmpty else { return false }
+        return accuracy.allSatisfy { $0.confidenceInterval95 <= Length.fromInches(1) + 1e-9 }
+    }
+
+    /// The worst 95% interval over every wall. Nil when nothing could be assessed.
+    public var worstConfidenceInterval95: Double? {
+        accuracy.map(\.confidenceInterval95).max()
+    }
+
+    /// Walls that are not known to within an inch, worst first.
+    public var wallsOutsideTarget: [WallAccuracy] {
+        accuracy.filter { $0.confidenceInterval95 > Length.fromInches(1) }
+            .sorted { $0.confidenceInterval95 > $1.confidenceInterval95 }
+    }
+
+    /// The readings agree with each other to within an eighth of an inch.
+    ///
+    /// Kept separate from `meetsAccuracyTarget` on purpose: a tight fit to few readings is
+    /// not the same thing as a well-known house.
+    public var readingsAreConsistent: Bool {
         worstResidual <= Length.fromInches(1.0 / 8.0) + 1e-9
+    }
+}
+
+/// How well one wall's inside length is known, and why.
+///
+/// The two sources of doubt are kept apart because they behave differently and because only
+/// one of them is the user's to do anything about. Taking another reading shrinks
+/// `fitSigma`; nothing you do with a laser shrinks `constructionSigma`, because it is the
+/// house departing from the straight line the model draws, not the measurement being wrong.
+public struct WallAccuracy: Sendable, Identifiable {
+    public var id: WallID { wallID }
+    public var wallID: WallID
+    public var roomID: RoomID
+    public var wallLabel: String
+    public var roomName: String
+    /// Inside length as the corrected model has it, in metres.
+    public var length: Double
+    /// Standard deviation from the fit: how much the readings and the scan actually pin this
+    /// wall down. Propagated from the solve's own covariance, so a wall with a laser reading
+    /// at each end comes out far tighter than one carried along by the scan.
+    public var fitSigma: Double
+    /// Standard deviation from the house itself: bow, lean, uneven thickness.
+    public var constructionSigma: Double
+    /// Whether any laser reading bears on this wall.
+    public var hasLaserReading: Bool
+
+    public init(
+        wallID: WallID, roomID: RoomID, wallLabel: String, roomName: String,
+        length: Double, fitSigma: Double, constructionSigma: Double, hasLaserReading: Bool
+    ) {
+        self.wallID = wallID
+        self.roomID = roomID
+        self.wallLabel = wallLabel
+        self.roomName = roomName
+        self.length = length
+        self.fitSigma = fitSigma
+        self.constructionSigma = constructionSigma
+        self.hasLaserReading = hasLaserReading
+    }
+
+    /// The two added in quadrature: they are independent.
+    public var totalSigma: Double {
+        (fitSigma * fitSigma + constructionSigma * constructionSigma).squareRoot()
+    }
+
+    /// Half-width of the 95% interval, which is what "plus or minus" should mean.
+    public var confidenceInterval95: Double { 1.96 * totalSigma }
+
+    /// Which source of doubt dominates — and so what, if anything, would help.
+    public var limitedBy: AccuracyLimit {
+        if fitSigma > constructionSigma * 1.5 { return .measurement }
+        if constructionSigma > fitSigma * 1.5 { return .construction }
+        return .both
+    }
+
+    public enum AccuracyLimit: String, Sendable {
+        /// More or better readings would tighten this.
+        case measurement
+        /// The house itself is the limit; more readings will not help.
+        case construction
+        case both
+
+        public var advice: String {
+            switch self {
+            case .measurement: "Another reading on this wall would tighten it."
+            case .construction: "Already at the limit of how straight the wall is; more readings will not help."
+            case .both: "Both the readings and the wall itself are limiting this."
+            }
+        }
+    }
+
+    public func describe(_ formatter: LengthFormatter = .standard) -> String {
+        "\(roomName) \(wallLabel): \(formatter.both(length)) ± \(formatter.tolerance(confidenceInterval95))"
     }
 }
 
@@ -218,7 +334,10 @@ public struct CorrectionSolver: Sendable {
             wallDeltas: wallDeltas(before: before, after: level.rooms, constraints: constraints),
             conflicts: conflicts,
             appliedMeasurementIDs: Array(residualsByID.keys),
-            notes: notes
+            notes: notes,
+            accuracy: wallAccuracies(
+                level: level, graph: graph, constraints: constraints, state: solve.state
+            )
         )
 
         // 6. Stamp residuals onto the measurements and mark them applied.
@@ -597,6 +716,87 @@ public struct CorrectionSolver: Sendable {
         var converged: Bool
     }
 
+    /// The normal matrix JᵀWJ at a given state.
+    ///
+    /// With `weight = 1/sigma`, this is the Fisher information, so its inverse is the
+    /// covariance of the fitted node positions. The solve already forms it every iteration
+    /// and throws it away; this rebuilds it once at the answer so the uncertainty can be
+    /// reported rather than merely implied.
+    func normalMatrix(constraints: [Constraint], state: [Double]) -> [[Double]] {
+        let n = state.count
+        var jtj = [[Double]](repeating: [Double](repeating: 0, count: n), count: n)
+        for c in constraints {
+            let (_, grad) = evaluate(c, state: state)
+            let w = c.weight
+            for (i, gi) in grad where gi != 0 {
+                for (j, gj) in grad where gj != 0 {
+                    jtj[i][j] += w * gi * w * gj
+                }
+            }
+        }
+        return jtj
+    }
+
+    /// How well each wall's inside length is known, after the fit.
+    ///
+    /// The length is a function of two node positions, so its variance is `gᵀ Σ g` with `g`
+    /// its gradient and `Σ` the parameter covariance — the standard propagation. The
+    /// construction term is then added in quadrature, because the covariance only describes
+    /// how well the *model* is pinned down, and the model is straight walls: it knows
+    /// nothing about a wall that bows.
+    func wallAccuracies(
+        level: Level, graph: CornerGraph, constraints: [Constraint], state: [Double]
+    ) -> [WallAccuracy] {
+        let covariance = LinearAlgebra.invertSPD(normalMatrix(constraints: constraints, state: state))
+        let inside = InsideDimensions(level: level)
+        var out: [WallAccuracy] = []
+
+        for room in level.rooms {
+            let measuredWalls = Set(
+                room.measurements.filter(\.isUsable).compactMap(\.target.primaryWallID)
+            )
+            for wall in room.walls {
+                guard let nodes = graph.nodes(of: wall.id),
+                      let length = inside.insideLength(wall: wall.id, room: room.id)
+                else { continue }
+
+                var fitSigma = weights.captureSigma
+                if let covariance {
+                    let ax = nodes.start * 2, ay = ax + 1
+                    let bx = nodes.end * 2, by = bx + 1
+                    guard by < state.count else { continue }
+                    let dx = state[bx] - state[ax]
+                    let dy = state[by] - state[ay]
+                    let d = (dx * dx + dy * dy).squareRoot()
+                    if d > 1e-9 {
+                        // d|b-a| / d(state), four non-zero entries.
+                        let g: [(Int, Double)] = [
+                            (ax, -dx / d), (ay, -dy / d), (bx, dx / d), (by, dy / d),
+                        ]
+                        var variance = 0.0
+                        for (i, gi) in g {
+                            for (j, gj) in g {
+                                variance += gi * covariance[i][j] * gj
+                            }
+                        }
+                        // Numerical noise can make this very slightly negative.
+                        fitSigma = max(variance, 0).squareRoot()
+                    }
+                }
+
+                out.append(WallAccuracy(
+                    wallID: wall.id, roomID: room.id,
+                    wallLabel: wall.label, roomName: room.name,
+                    length: length,
+                    fitSigma: fitSigma,
+                    constructionSigma: weights.constructionSigma,
+                    hasLaserReading: measuredWalls.contains(wall.id)
+                ))
+            }
+        }
+        return out
+    }
+
     func runGaussNewton(graph: CornerGraph, constraints: [Constraint]) -> SolveResult {
         var state = graph.stateVector
         let n = state.count
@@ -826,6 +1026,64 @@ public struct CorrectionSolver: Sendable {
     /// A reading in an exactly-determined room that is wrong by only an inch or two is not
     /// detectable by either check, and the app does not pretend otherwise: the review
     /// screen asks for a second diagonal when it wants certainty.
+    /// Readings of the same target that disagree by more than the wall can plausibly be.
+    ///
+    /// The residual test cannot catch this. Two readings of one wall an inch apart are
+    /// averaged by the adjustment, leaving each half an inch out — under the threshold,
+    /// so neither is flagged, while the wall is now half an inch wrong and nobody is told.
+    /// Comparing the readings against each other asks the right question directly.
+    ///
+    /// The yardstick is the spread expected of two honest readings of the same real wall:
+    /// meter precision and the wall's own bow, combined, then doubled for the difference of
+    /// two of them. Anything inside that is the house, not a mistake.
+    func duplicateReadingConflicts(
+        level: Level, seen: inout Set<MeasurementID>
+    ) -> [MeasurementConflict] {
+        let fmt = LengthFormatter.standard
+        let singleSigma = (
+            weights.laserSigma * weights.laserSigma
+            + weights.constructionSigma * weights.constructionSigma
+        ).squareRoot()
+        // The difference of two independent readings has sqrt(2) times the spread.
+        let threshold = 2 * singleSigma * 2.0.squareRoot()
+
+        var conflicts: [MeasurementConflict] = []
+        for room in level.rooms {
+            var byTarget: [String: [Measurement]] = [:]
+            for m in room.measurements where m.isUsable && m.confirmedValue != nil {
+                byTarget[m.target.identityKey, default: []].append(m)
+            }
+            for (_, group) in byTarget where group.count > 1 {
+                let values = group.compactMap(\.confirmedValue)
+                guard let low = values.min(), let high = values.max() else { continue }
+                let spread = high - low
+                guard spread > threshold else { continue }
+
+                // Report the outlier: the one furthest from the middle of the group.
+                let middle = values.reduce(0, +) / Double(values.count)
+                guard let outlier = group.max(by: {
+                    abs(($0.confirmedValue ?? 0) - middle) < abs(($1.confirmedValue ?? 0) - middle)
+                }) else { continue }
+                seen.insert(outlier.id)
+
+                conflicts.append(MeasurementConflict(
+                    measurementID: outlier.id,
+                    roomID: room.id,
+                    residual: (outlier.confirmedValue ?? 0) - middle,
+                    explanation: """
+                    \(group.count) readings of the same measurement in \(room.name) disagree \
+                    by \(fmt.tolerance(spread)), which contradicts what a wall \
+                    does on its own: bow and meter precision together account for about \
+                    \(fmt.tolerance(threshold)). One of them was taken against \
+                    a different target, or with a different reference edge. Check \
+                    \(outlier.instruction.lowercased()) and retake the odd one out.
+                    """
+                ))
+            }
+        }
+        return conflicts
+    }
+
     func detectConflicts(
         residualsByID: [MeasurementID: Double],
         level: Level,
@@ -843,8 +1101,18 @@ public struct CorrectionSolver: Sendable {
             return nil
         }
 
+        // A reading is only "contradictory" once it is further out than the house itself
+        // plausibly is. A wall that bows a quarter of an inch makes two perfectly good
+        // readings disagree by more than an eighth, and calling that a mis-measurement
+        // sends the user back to re-measure something that was right the first time.
+        let buildTolerance = 2 * (
+            weights.laserSigma * weights.laserSigma
+            + weights.constructionSigma * weights.constructionSigma
+        ).squareRoot()
+        let contradictionThreshold = max(eighth, buildTolerance)
+
         // --- 1. Readings the adjustment could not satisfy ---
-        for (id, residual) in residualsByID where abs(residual) > eighth {
+        for (id, residual) in residualsByID where abs(residual) > contradictionThreshold {
             guard let (r, m) = room(for: id) else { continue }
             seen.insert(id)
             conflicts.append(MeasurementConflict(
@@ -853,10 +1121,13 @@ public struct CorrectionSolver: Sendable {
                 residual: residual,
                 explanation: """
                 The adjustment could not satisfy this reading: it is still out by \
-                \(fmt.signedInches(residual)), which is past the meter's precision. It \
-                contradicts the other readings in \(r.name), so it is flagged as a likely \
-                mis-measurement rather than absorbed. Check the target \
-                (\(m.instruction)) and the reference-edge setting, then retake or exclude it.
+                \(fmt.signedInches(residual)), which is more than the meter's precision and \
+                more than the wall is likely to bow. Two things do this. Either the reading \
+                is wrong — check the target (\(m.instruction)), the reference-edge setting, \
+                and whether the screen was in feet rather than metres. Or \(r.name) is not \
+                the shape the model assumes: a bowed wall, a room out of square, or a \
+                corner that is not where the scan put it. If the reading is right, accept \
+                it and the adjustment will use it.
                 """
             ))
         }
@@ -874,14 +1145,20 @@ public struct CorrectionSolver: Sendable {
                 residual: deviation,
                 explanation: """
                 This reading is \(fmt.signedInches(deviation)) from what the scan of \
-                \(r.name) shows, which is more than the scan is normally wrong by. It is \
-                flagged as a likely mis-measurement rather than applied: check that the \
-                meter was aimed at \(m.instruction.lowercased()) check whether the screen \
-                was in feet rather than metres, and check the reference-edge setting. If the \
-                reading is right, accept it and the adjustment will use it.
+                \(r.name) shows, which is more than the scan is normally wrong by and far \
+                more than the wall could bow. It is held back rather than applied, because \
+                at this size it would drag the whole room with it. Either the reading is \
+                wrong — check that the meter was aimed at \(m.instruction.lowercased()) \
+                check whether the screen was in feet rather than metres, and check the \
+                reference-edge setting — or the room is not the shape the scan made it, \
+                which happens where a wall was missed or a cupboard was taken for one. If \
+                the reading is right, accept it and the adjustment will use it.
                 """
             ))
         }
+
+        // --- Two readings of the same thing that disagree ---
+        conflicts.append(contentsOf: duplicateReadingConflicts(level: level, seen: &seen))
 
         // --- Repeated readings of one scalar that disagree ---
         conflicts.append(contentsOf: scalarConflicts(level: level))

@@ -32,6 +32,9 @@ public struct InventoryPDFExporter: Sendable {
 
     /// Lays the report out across as many pages as it needs.
     public func pdf(for project: Project, reports: [CorrectionReport] = []) -> Data {
+        let accuracyByWall = Dictionary(
+            reports.flatMap(\.accuracy).map { ($0.wallID, $0) }, uniquingKeysWith: { a, _ in a }
+        )
         var layout = Layout(style: style)
         let fmt = formatter
 
@@ -53,14 +56,41 @@ public struct InventoryPDFExporter: Sendable {
             ("Furniture recorded", "\(allRooms.reduce(0) { $0 + $1.furniture.count })"),
         ])
 
+        // Two different statements, kept apart on purpose: how well the readings agree
+        // with each other, and how well the house is actually known.
+        let accuracy = reports.flatMap(\.accuracy)
         if let worst = reports.map(\.worstResidual).max() {
-            let within = worst <= Length.fromInches(0.125)
             layout.gap(4)
             layout.body(
-                "Worst disagreement between the model and a laser reading: "
-                + "\(fmt.signedInches(worst))\(within ? ", inside the one-eighth-inch target." : ".")",
+                "Readings agree with the model to within \(fmt.tolerance(worst)).",
+                colour: style.muted
+            )
+        }
+        if let widest = accuracy.map(\.confidenceInterval95).max() {
+            let within = widest <= Length.fromInches(1)
+            let tail = within ? ", inside the one-inch target." : "."
+            let bound = fmt.tolerance(widest)
+            layout.body(
+                "Every dimension is known to within ±\(bound) (95% confidence)\(tail)",
                 colour: within ? style.muted : style.accent
             )
+            let limitedByBuilding = accuracy.filter { $0.limitedBy == .construction }.count
+            if limitedByBuilding > 0 {
+                layout.body("""
+                \(limitedByBuilding) of \(accuracy.count) walls are limited by how straight \
+                the wall itself is rather than by the measurements: more readings on those \
+                would not improve them.
+                """, colour: style.muted)
+            }
+            let needingWork = accuracy.filter { $0.confidenceInterval95 > Length.fromInches(1) }
+            if !needingWork.isEmpty {
+                layout.gap(3)
+                layout.body("""
+                \(needingWork.count) wall\(needingWork.count == 1 ? " is" : "s are") not yet \
+                known to within an inch. \(needingWork.count == 1 ? "It needs" : "They need") \
+                another reading — listed at the end.
+                """, colour: style.accent)
+            }
         }
 
         let conflicts = reports.flatMap(\.conflicts)
@@ -109,8 +139,8 @@ public struct InventoryPDFExporter: Sendable {
                     room.measurements.filter(\.isUsable).compactMap(\.target.primaryWallID)
                 )
                 layout.gap(3)
-                layout.tableHeader(["Wall", "Inside length", "Height", "Source"],
-                                   widths: [150, 150, 110, 90], indent: 12)
+                layout.tableHeader(["Wall", "Inside length", "Known to", "Height", "Source"],
+                                   widths: [112, 134, 74, 108, 72], indent: 12)
                 for wall in room.walls {
                     guard let length = inside.insideLength(wall: wall.id, room: room.id) else { continue }
                     let profile = room.ceilingSurface.profile(along: wall.current.segment)
@@ -119,10 +149,12 @@ public struct InventoryPDFExporter: Sendable {
                     let height = abs(high - low) < 1e-3
                         ? fmt.bothCompact(high)
                         : "\(fmt.bothCompact(low))–\(fmt.bothCompact(high))"
+                    let known = accuracyByWall[wall.id]
+                        .map { "±\(fmt.tolerance($0.confidenceInterval95, includeMetric: false))" } ?? "—"
                     layout.tableRow(
-                        [wall.label, fmt.both(length), height,
+                        [wall.label, fmt.both(length), known, height,
                          measuredWalls.contains(wall.id) ? "laser" : "scan"],
-                        widths: [150, 150, 110, 90], indent: 12,
+                        widths: [112, 134, 74, 108, 72], indent: 12,
                         emphasise: measuredWalls.contains(wall.id)
                     )
                 }
@@ -197,6 +229,30 @@ public struct InventoryPDFExporter: Sendable {
             }
         }
 
+        // --- Walls that are not yet good enough ---
+        let needingWork = accuracy
+            .filter { $0.confidenceInterval95 > Length.fromInches(1) }
+            .sorted { $0.confidenceInterval95 > $1.confidenceInterval95 }
+        if !needingWork.isEmpty {
+            layout.pageBreak()
+            layout.heading("Walls that need another reading")
+            layout.body("""
+            These are not yet known to within an inch. For each one the limit is the \
+            measurement rather than the building, so a laser reading would fix it.
+            """, colour: style.muted)
+            layout.rule()
+            layout.tableHeader(["Wall", "Length", "Known to", "Limited by"],
+                               widths: [190, 140, 90, 80], indent: 0)
+            for wall in needingWork {
+                layout.tableRow([
+                    "\(wall.roomName) — \(wall.wallLabel)",
+                    fmt.both(wall.length),
+                    "±\(fmt.tolerance(wall.confidenceInterval95, includeMetric: false))",
+                    wall.limitedBy.rawValue,
+                ], widths: [190, 140, 90, 80], indent: 0)
+            }
+        }
+
         // --- What this document is ---
         layout.pageBreak()
         layout.heading("About these numbers")
@@ -217,7 +273,26 @@ public struct InventoryPDFExporter: Sendable {
         layout.gap(4)
         layout.body("""
         Sloped and cathedral ceilings are given as a range from eaves to ridge, and the volume \
-        follows the real ceiling rather than assuming a box. This is not a surveyed drawing.
+        follows the real ceiling rather than assuming a box.
+        """)
+        layout.gap(6)
+        layout.label("What \"known to\" means")
+        layout.body("""
+        Two separate things limit a dimension, and they are added together rather than \
+        confused. The first is measurement: how well the readings and the scan pin the wall \
+        down, which more or better readings improve. The second is the building: a stud wall \
+        bows perhaps a quarter of an inch over sixteen feet, leans a little off plumb, and \
+        varies in thickness, so a reading at the skirting and one at head height are \
+        measuring genuinely different distances. No amount of measuring removes that, and a \
+        wall marked "limited by construction" is already as well known as it can be.
+        """)
+        layout.gap(4)
+        layout.body("""
+        Because the model draws walls as straight vertical planes, it cannot represent a bow \
+        or a lean; those show up instead as the tolerance on each dimension. Treat a figure \
+        here as the distance between the wall faces near where the reading was taken, give or \
+        take the stated amount — not as a guarantee that the wall is that distance away \
+        everywhere along its length. This is not a surveyed drawing.
         """)
 
         return PDFWriter(title: "\(project.name) — room inventory").data(pages: layout.finish())
