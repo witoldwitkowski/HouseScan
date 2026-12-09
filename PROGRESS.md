@@ -75,3 +75,64 @@
 | Tool | Why | In the app bundle? |
 | --- | --- | --- |
 | `xcodegen` (Homebrew, pre-existing) | Generates `HouseScan.xcodeproj` from `project.yml` | No |
+
+
+## Update — irregular geometry, cathedral ceilings, multiple storeys
+
+Prompted by a real assessor's plan: insets, re-entrant corners, 45-degree chamfers, several
+storeys stacked over one footprint, and twenty-foot ceilings. The fixture house was a grid
+of rectangles with flat ceilings, which hid four genuine faults. All four are fixed and
+covered by tests.
+
+| Fault | Effect | Fix |
+|---|---|---|
+| Inside corners summed the wall normals | Only correct at 90°; out by >½″ per corner at a 45° chamfer | Proper mitre: `half / sin(θ/2)` (D15) |
+| Inward normals tested against the centroid | An L-shaped room's centroid can fall outside it, inverting thickness on every wall past the notch | Tested against the outline (D17) |
+| Offsets frozen at the scanned geometry | The mitre depends on corner angles the solve changes; the first floor stopped converging | Solve and offsets iterate to a fixed point (D16) |
+| A door with a zero sill got a full-height panel | Every doorway in every export was bricked up | Sill panel skipped for doors |
+| One ceiling reading replaced a known slope | The 20 ft cathedral exported at 17 ft | The surface shifts and keeps its slope (D23) |
+
+The last was found by the Sweet Home 3D validation, not by a unit test — which is the point
+of validating against the real application.
+
+### What the fixture now contains
+
+- **Great Room**: L-shaped, six corners including one re-entrant, under a gabled cathedral
+  ceiling from 8 ft at the eaves to **20 ft at the ridge**, open to the storey above.
+- **Sun Room**: five corners with a **45-degree chamfer**, under a shed roof rising 8 ft to 11 ft.
+- **Stairwell / Stair Landing**: the same footprint on both storeys, linked by a
+  `VerticalConnection` with a riser count that is checked against the floor-to-floor height.
+- **Great Room Upper**: the void over the great room, with walls but no floor.
+- Three storeys, twelve rooms, fifty distinct walls, deliberate capture errors of 1–3.2 inches
+  on the awkward corners.
+
+Accuracy across the whole irregular house: every measured inside length within **⅛ inch**,
+worst solver residual **0.017 inch**, no conflicts, all three levels converging in 4–6
+iterations.
+
+### Phase 5 exports — done
+
+| Export | Status | Checked by |
+|---|---|---|
+| USDZ | done | ZIP structure, 64-byte alignment, `unzip -t`, named groups, index bounds |
+| Floor plan SVG | done | one `PlanDrawing` per level; nothing overflows the page |
+| Floor plan PDF | done | same drawing, second renderer; xref offset verified |
+| `.sh3d` | done | **loaded by Sweet Home 3D's own `HomeFileRecorder`: 23 assertions, 0 failures** |
+| Inventory PDF | done | 8 pages; content read back from the uncompressed streams |
+
+`make check` runs the 146 unit tests and the headless Java validation together.
+
+### Tools installed on this Mac
+
+| Tool | Why | Where |
+|---|---|---|
+| Homebrew `openjdk` 27.0.1.1 | runs the Sweet Home 3D validator | `brew --prefix openjdk` |
+| `SweetHome3D-7.5.jar` (47 MB) | the official reader used for validation | `tools/`, git-ignored, fetched by `make` |
+
+Neither goes anywhere near the app bundle.
+
+### Still to do
+
+Phases 0–4 are implemented as core logic with tests, but **none of the iOS app's UI exists
+yet**: no Xcode project, no SwiftUI screens, no Keychain settings, no scanning flow. That is
+the bulk of what remains, along with `FINAL_REPORT.md`.

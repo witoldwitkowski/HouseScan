@@ -365,3 +365,107 @@ struct CathedralPipelineTests {
         #expect(!kitchen.hasCathedralCeiling)
     }
 }
+
+@Suite("Room inventory report")
+struct InventoryPDFTests {
+
+    /// The PDF's content streams are uncompressed, so what it says can be read back.
+    func strings(in data: Data) -> String {
+        let text = String(decoding: data, as: UTF8.self)
+        var out: [String] = []
+        var rest = Substring(text)
+        while let open = rest.range(of: "("), let close = rest.range(of: ") Tj", range: open.upperBound..<rest.endIndex) {
+            out.append(String(rest[open.upperBound..<close.lowerBound]))
+            rest = rest[close.upperBound...]
+        }
+        return out.joined(separator: "\n")
+    }
+
+    @Test("Every room appears, with its area and ceiling")
+    func everyRoomIsListed() {
+        let project = correctedFixtureProject()
+        let text = strings(in: InventoryPDFExporter().pdf(for: project))
+        for room in project.allRooms {
+            #expect(text.contains(room.name), "\(room.name) is missing from the report")
+        }
+        #expect(text.contains("Floor area"))
+        #expect(text.contains("Ceiling"))
+    }
+
+    @Test("A cathedral ceiling is described as a range, with a real volume")
+    func cathedralIsDescribed() {
+        let project = correctedFixtureProject()
+        let text = strings(in: InventoryPDFExporter().pdf(for: project))
+
+        // Both ends of the slope, in both units.
+        #expect(text.contains("at the eaves to"))
+        #expect(text.contains("20' 0") || text.contains("19' 11"))
+        #expect(text.contains("609"))
+
+        // Volume is reported for sloped rooms, and it is not the bounding box.
+        #expect(text.contains("Volume"))
+        let greatRoom = project.allRooms.first { $0.name == "Great Room" }!
+        let box = greatRoom.floorAreaSquareMetres * greatRoom.peakCeilingHeight
+        #expect(greatRoom.volumeCubicMetres < box * 0.85)
+    }
+
+    @Test("Each wall says whether it was measured or inferred")
+    func provenanceIsStated() {
+        let project = correctedFixtureProject()
+        let text = strings(in: InventoryPDFExporter().pdf(for: project))
+        #expect(text.contains("Source"))
+        #expect(text.contains("laser"), "measured walls should say so")
+        #expect(text.contains("Walls marked"), "the report should explain the distinction")
+    }
+
+    @Test("Open floors and stairwells are called out")
+    func openFloorsNoted() {
+        let text = strings(in: InventoryPDFExporter().pdf(for: correctedFixtureProject()))
+        #expect(text.contains("Open to the level below"))
+        #expect(text.contains("Stairwell"))
+    }
+
+    @Test("The report runs to as many pages as it needs")
+    func pagination() {
+        let data = InventoryPDFExporter().pdf(for: correctedFixtureProject())
+        let text = String(decoding: data, as: UTF8.self)
+        let pages = text.components(separatedBy: "/Type /Page ").count - 1
+        #expect(pages >= 5, "a twelve-room house needs more than a couple of pages")
+        #expect(text.hasPrefix("%PDF-1.4"))
+        #expect(text.hasSuffix("%%EOF\n"))
+    }
+
+    @Test("Nothing is written below the bottom margin")
+    func textStaysOnThePage() {
+        let style = InventoryPDFExporter.Style()
+        let data = InventoryPDFExporter(style: style).pdf(for: correctedFixtureProject())
+        let text = String(decoding: data, as: UTF8.self)
+        // Text matrices carry the y coordinate; PDF's origin is bottom-left, so anything
+        // below the margin would have a y smaller than it.
+        var lowest = Double.greatestFiniteMagnitude
+        var rest = Substring(text)
+        while let marker = rest.range(of: " Tm\n") {
+            let line = rest[..<marker.lowerBound].split(separator: "\n").last ?? ""
+            let parts = line.split(separator: " ")
+            if parts.count >= 6, let y = Double(parts[5]) { lowest = min(lowest, y) }
+            rest = rest[marker.upperBound...]
+        }
+        #expect(lowest >= style.margin - style.bodySize - 1,
+                "text ran off the bottom of the page at y \(lowest)")
+    }
+
+    @Test("Word wrap never exceeds the text width")
+    func wrapping() {
+        let style = InventoryPDFExporter.Style()
+        let width = style.pageSize.width - style.margin * 2
+        let long = String(repeating: "measurement ", count: 60)
+        let lines = InventoryPDFExporter.Layout.wrap(long, width: width, size: style.bodySize)
+        #expect(lines.count > 1)
+        for line in lines {
+            #expect(PDFWriter.textWidth(line, size: style.bodySize) <= width + 1)
+        }
+        // A single word longer than the line is kept rather than dropped.
+        let huge = String(repeating: "x", count: 500)
+        #expect(InventoryPDFExporter.Layout.wrap(huge, width: width, size: 9).joined() == huge)
+    }
+}

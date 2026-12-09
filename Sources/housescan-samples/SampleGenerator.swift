@@ -117,6 +117,9 @@ enum SampleGenerator {
         // model the file was written from, so the two cannot drift.
         try write(Data(expectations(for: project).utf8), "house.sh3d.expectations")
 
+        // 4. The room inventory.
+        try write(InventoryPDFExporter().pdf(for: project, reports: reports), "inventory.pdf")
+
         for (name, bytes) in written {
             print(String(format: "  %-28s %8d bytes", (name as NSString).utf8String!, bytes))
         }
