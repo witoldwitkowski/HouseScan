@@ -237,3 +237,94 @@ public struct RoomReview: Codable, Sendable, Identifiable {
         self.completionTokens = completionTokens
     }
 }
+
+// MARK: - Lenient decoding of model replies
+//
+// `id`, `resolved`, `dismissed` and `editedByUser` are the app's own state, so a model never
+// sends them. Absent arrays are treated as empty, too: a model that leaves out an empty
+// `inventory_items` has not really failed, and triggering a paid retry over it would be
+// wasteful. Everything that affects the geometry stays required.
+
+extension GeometryIssue {
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        self.kind = try c.decodeIfPresent(GeometryIssueKind.self, forKey: .kind) ?? .other
+        self.severity = try c.decode(IssueSeverity.self, forKey: .severity)
+        self.detail = try c.decode(String.self, forKey: .detail)
+        self.elementTokens = try c.decodeIfPresent([String].self, forKey: .elementTokens) ?? []
+        self.resolved = try c.decodeIfPresent(Bool.self, forKey: .resolved) ?? false
+        self.dismissed = try c.decodeIfPresent(Bool.self, forKey: .dismissed) ?? false
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, kind, severity, detail, resolved, dismissed
+        case elementTokens = "element_tokens"
+    }
+}
+
+extension ProposedLaserTask {
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        self.priority = try c.decode(Int.self, forKey: .priority)
+        self.kind = try c.decode(String.self, forKey: .kind)
+        self.elementTokens = try c.decodeIfPresent([String].self, forKey: .elementTokens) ?? []
+        self.instruction = try c.decode(String.self, forKey: .instruction)
+        self.rationale = try c.decodeIfPresent(String.self, forKey: .rationale) ?? ""
+        self.expectedMetres = try c.decodeIfPresent(Double.self, forKey: .expectedMetres)
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, priority, kind, instruction, rationale
+        case elementTokens = "element_tokens"
+        case expectedMetres = "expected_m"
+    }
+}
+
+extension CrossRoomIssue {
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        self.kind = try c.decodeIfPresent(CrossRoomIssueKind.self, forKey: .kind) ?? .other
+        self.severity = try c.decode(IssueSeverity.self, forKey: .severity)
+        self.detail = try c.decode(String.self, forKey: .detail)
+        self.roomTokens = try c.decodeIfPresent([String].self, forKey: .roomTokens) ?? []
+        self.elementTokens = try c.decodeIfPresent([String].self, forKey: .elementTokens) ?? []
+        self.resolved = try c.decodeIfPresent(Bool.self, forKey: .resolved) ?? false
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, kind, severity, detail, resolved
+        case roomTokens = "room_tokens"
+        case elementTokens = "element_tokens"
+    }
+}
+
+extension ProposedInventoryItem {
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        self.category = try c.decode(String.self, forKey: .category)
+        self.description = try c.decode(String.self, forKey: .description)
+        self.brandOrModel = try c.decodeIfPresent(String.self, forKey: .brandOrModel)
+        self.approximateCount = try c.decodeIfPresent(Int.self, forKey: .approximateCount) ?? 1
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, category, description
+        case brandOrModel = "brand_or_model"
+        case approximateCount = "approximate_count"
+    }
+}
+
+extension ReviewPayload {
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.summary = try c.decodeIfPresent(String.self, forKey: .summary) ?? ""
+        self.geometryIssues = try c.decodeIfPresent([GeometryIssue].self, forKey: .geometryIssues) ?? []
+        self.laserTasks = try c.decodeIfPresent([ProposedLaserTask].self, forKey: .laserTasks) ?? []
+        self.crossRoomIssues = try c.decodeIfPresent([CrossRoomIssue].self, forKey: .crossRoomIssues) ?? []
+        self.inventoryItems = try c.decodeIfPresent([ProposedInventoryItem].self, forKey: .inventoryItems) ?? []
+    }
+}
