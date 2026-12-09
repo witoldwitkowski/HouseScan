@@ -45,3 +45,31 @@ samples:
 
 clean:
 	@rm -rf .build build $(PROJECT)
+
+# --- Sweet Home 3D validation -------------------------------------------------
+# Needs `brew install openjdk`. The jar is downloaded once and kept out of git.
+
+JAVA    := $(shell brew --prefix openjdk 2>/dev/null)/bin/java
+JAVAC   := $(shell brew --prefix openjdk 2>/dev/null)/bin/javac
+SH3DJAR := tools/SweetHome3D.jar
+SH3DURL := https://downloads.sourceforge.net/project/sweethome3d/SweetHome3D/SweetHome3D-7.5/SweetHome3D-7.5.jar
+# Sweet Home 3D reaches into a macOS-only package that newer JDKs no longer export.
+JAVAFLAGS := --add-exports java.desktop/com.apple.eio=ALL-UNNAMED -Djava.awt.headless=true
+
+$(SH3DJAR):
+	@mkdir -p tools
+	@echo "downloading Sweet Home 3D..."
+	@curl -sL --max-time 300 -o $@ $(SH3DURL)
+
+tools/sh3d-classes/Validate.class: Tools/sh3d-validate/Validate.java $(SH3DJAR)
+	@mkdir -p tools/sh3d-classes
+	$(JAVAC) -cp $(SH3DJAR) -d tools/sh3d-classes $<
+
+.PHONY: validate-sh3d
+validate-sh3d: samples tools/sh3d-classes/Validate.class
+	$(JAVA) $(JAVAFLAGS) -cp "$(SH3DJAR):tools/sh3d-classes" \
+		Validate samples/house.sh3d samples/house.sh3d.expectations
+
+.PHONY: check
+check: test validate-sh3d
+	@echo "all checks passed"

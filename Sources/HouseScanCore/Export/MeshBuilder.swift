@@ -308,7 +308,7 @@ public struct MeshBuilder: Sendable {
         panel(from: cursor, to: length, bottom: 0, top: nil)
     }
 
-    static func centrelineKey(_ g: WallGeometry) -> String {
+    public static func centrelineKey(_ g: WallGeometry) -> String {
         // Round to the nearest millimetre and order the endpoints, so the same wall seen
         // from either room produces the same key.
         func k(_ p: Point2) -> String {

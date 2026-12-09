@@ -46,7 +46,7 @@ public struct Project: Codable, Sendable, Identifiable {
     public var referenceEdgeConfirmed: Bool
 
     public init(
-        id: ID<Project> = ID(),
+        id: HouseScanCore.ID<Project> = HouseScanCore.ID(),
         name: String,
         createdAt: Date = Date(),
         modifiedAt: Date = Date(),

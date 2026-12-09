@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1602.83" height="1131.27" viewBox="0 0 1602.83 1131.27">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="56" y="30" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="17" font-weight="600" fill="#1a1a1a">Test House — Second Floor</text>
+<text x="56" y="46" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="9" fill="#666666">4 rooms  ·  358.4 sq ft / 33.30 m²  ·  floor at 9′ 0″ / 274.3 cm  ·  sloped ceilings noted per room</text>
+<path d="M 112.78 975.33 L 512.46 974 L 511.03 544.32 L 111.35 545.65 Z" fill="#f6f4ef" />
+<path d="M 528.35 978.45 L 836.93 980.36 L 835.46 541.78 L 526.89 539.88 Z" fill="#f6f4ef" />
+<path d="M 657.41 429.48 L 825.97 427.51 L 824.03 158.94 L 655.48 160.92 Z" fill="#eaf0e4" />
+<path d="M 961.83 975.20 L 1491.51 975.20 L 1491.51 395.52 L 1261.83 395.52 L 1261.83 645.52 L 961.83 645.52 Z" fill="#e6edf6" />
+<path d="M 512.50 984.16 L 511 534.16 L 531.32 534.10 L 532.82 984.10 Z" fill="#2b2b2b" />
+<path d="M 102.62 975.36 L 522.62 973.97 L 522.69 994.29 L 102.69 995.68 Z" fill="#2b2b2b" />
+<path d="M 111.32 535.49 L 112.81 985.49 L 92.49 985.55 L 91 535.56 Z" fill="#2b2b2b" />
+<path d="M 521.19 544.29 L 101.19 545.68 L 101.13 525.36 L 521.12 523.97 Z" fill="#2b2b2b" />
+<path d="M 841.12 541.82 L 521.12 539.84 L 521.19 528.42 L 841.19 530.39 Z" fill="#2b2b2b" />
+<path d="M 836.94 986.13 L 835.44 536.12 L 846.87 536.09 L 848.37 986.09 Z" fill="#2b2b2b" />
+<path d="M 522.69 978.42 L 842.69 980.39 L 842.62 991.82 L 522.62 989.84 Z" fill="#2b2b2b" />
+<path d="M 651.67 429.55 L 831.66 427.45 L 831.79 438.88 L 651.80 440.98 Z" fill="#2b2b2b" />
+<path d="M 655.44 155.23 L 657.45 435.23 L 646.02 435.31 L 644.01 155.31 Z" fill="#2b2b2b" />
+<path d="M 829.77 158.87 L 649.79 160.99 L 649.66 149.56 L 829.64 147.45 Z" fill="#2b2b2b" />
+<path d="M 826.01 433.20 L 823.99 153.20 L 835.42 153.12 L 837.44 433.12 Z" fill="#2b2b2b" />
+<path d="M 951.67 975.20 L 1501.67 975.20 L 1501.67 995.52 L 951.67 995.52 Z" fill="#2b2b2b" />
+<path d="M 1251.67 645.52 L 951.67 645.52 L 951.67 625.20 L 1251.67 625.20 Z" fill="#2b2b2b" />
+<path d="M 1261.83 385.36 L 1261.83 635.36 L 1241.51 635.36 L 1241.51 385.36 Z" fill="#2b2b2b" />
+<path d="M 1501.67 395.52 L 1251.67 395.52 L 1251.67 375.20 L 1501.67 375.20 Z" fill="#2b2b2b" />
+<path d="M 1491.51 985.36 L 1491.51 385.36 L 1511.83 385.36 L 1511.83 985.36 Z" fill="#2b2b2b" />
+<path d="M 961.83 635.36 L 961.83 985.36 L 941.51 985.36 L 941.51 635.36 Z" fill="#2b2b2b" />
+<path d="M 511.23 664.81 L 510.96 583.51 L 531.68 583.45 L 531.95 664.75 Z" fill="#f6f4ef" />
+<path d="M 521.59 664.78 L 440.29 665.05" fill="none" stroke="#555555" stroke-width="1.10" stroke-linejoin="round"/>
+<path d="M 440.29 665.05 A 81.30 81.30 0 0 1 521.32 583.48" fill="none" stroke="#555555" stroke-width="0.70" stroke-linejoin="round" stroke-dasharray="3 2"/>
+<path d="M 111.87 639.99 L 112.07 700.99 L 91.35 701.06 L 91.15 640.06 Z" fill="#f6f4ef" />
+<path d="M 101.51 640.02 L 162.51 639.82" fill="none" stroke="#555555" stroke-width="1.10" stroke-linejoin="round"/>
+<path d="M 162.51 639.82 A 61 61 0 0 1 101.71 701.02" fill="none" stroke="#555555" stroke-width="0.70" stroke-linejoin="round" stroke-dasharray="3 2"/>
+<path d="M 237.62 974.71 L 387.62 974.22 L 387.69 994.94 L 237.69 995.43 Z" fill="#f6f4ef" />
+<path d="M 237.66 985.07 L 387.65 984.58" fill="none" stroke="#3b6ea5" stroke-width="1.60" stroke-linejoin="round"/>
+<path d="M 528.14 853.46 L 528.41 934.76 L 516.58 934.80 L 516.31 853.50 Z" fill="#f6f4ef" />
+<path d="M 522.22 853.48 L 603.52 853.21" fill="none" stroke="#555555" stroke-width="1.10" stroke-linejoin="round"/>
+<path d="M 603.52 853.21 A 81.30 81.30 0 0 1 522.49 934.78" fill="none" stroke="#555555" stroke-width="0.70" stroke-linejoin="round" stroke-dasharray="3 2"/>
+<path d="M 836.18 816.13 L 835.81 706.13 L 847.64 706.09 L 848.01 816.09 Z" fill="#f6f4ef" />
+<path d="M 842.09 816.11 L 841.72 706.11" fill="none" stroke="#3b6ea5" stroke-width="1.60" stroke-linejoin="round"/>
+<path d="M 686.66 428.94 L 796.66 427.66 L 796.79 439.49 L 686.80 440.77 Z" fill="#f6f4ef" />
+<path d="M 231.67 955.36 L 391.67 955.36 L 391.67 755.36 L 231.67 755.36 Z" fill="none" stroke="#9aa0a6" stroke-width="0.80" stroke-linejoin="round" stroke-dasharray="4 2"/>
+<path d="M 436.67 635.36 L 526.67 635.36 L 526.67 575.36 L 436.67 575.36 Z" fill="none" stroke="#9aa0a6" stroke-width="0.80" stroke-linejoin="round" stroke-dasharray="4 2"/>
+<path d="M 606.67 950.36 L 756.67 950.36 L 756.67 880.36 L 606.67 880.36 Z" fill="none" stroke="#9aa0a6" stroke-width="0.80" stroke-linejoin="round" stroke-dasharray="4 2"/>
+<path d="M 651.67 865.36 L 711.67 865.36 L 711.67 805.36 L 651.67 805.36 Z" fill="none" stroke="#9aa0a6" stroke-width="0.80" stroke-linejoin="round" stroke-dasharray="4 2"/>
+<path d="M 740.72 173.16 L 740.72 415.27" fill="none" stroke="#555555" stroke-width="1.10" stroke-linejoin="round"/>
+<path d="M 740.72 415.27 L 738.38 409.74 L 743.06 409.74 Z" fill="#555555" />
+<text x="731.72" y="216.74" text-anchor="middle" transform="rotate(-90 731.72 216.74)" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#555555">DN · 14 risers</text>
+<text x="311.91" y="759.83" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#1a1a1a">Primary Bedroom</text>
+<text x="311.91" y="771.83" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#666666">184.9 sq ft / 17.17 m²</text>
+<text x="311.91" y="782.83" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#666666">Ceiling 7′ 8″ / 233.7 cm</text>
+<text x="681.91" y="760.12" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#1a1a1a">Office</text>
+<text x="681.91" y="772.12" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#666666">145.7 sq ft / 13.53 m²</text>
+<text x="681.91" y="783.12" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#666666">Ceiling 7′ 8″ / 233.7 cm</text>
+<text x="740.72" y="294.22" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#1a1a1a">Stair Landing</text>
+<text x="740.72" y="306.22" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#666666">48.7 sq ft / 4.53 m²</text>
+<text x="740.72" y="317.22" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#666666">Ceiling 7′ 8″ / 233.7 cm</text>
+<text x="1263.79" y="738.64" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#1a1a1a">Great Room Upper</text>
+<text x="1263.79" y="750.64" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#666666">249.8 sq ft / 23.20 m²</text>
+<text x="1263.79" y="761.64" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#7a5a1c">Cathedral, 7′ 0″ / 213.4 cm at the eaves to 11′ 0″ / 335.3 cm at the ridge</text>
+<text x="1263.79" y="771.64" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#3b6ea5">OPEN TO BELOW</text>
+<text x="498.75" y="759.21" text-anchor="middle" transform="rotate(89.81 498.75 759.21)" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#8a1c1c">14′ 1⅛″ / 429.7 cm</text>
+<text x="312.58" y="961.67" text-anchor="middle" transform="rotate(-0.19 312.58 961.67)" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#8a1c1c">13′ 1⅜″ / 399.7 cm</text>
+<text x="125.07" y="760.44" text-anchor="middle" transform="rotate(89.81 125.07 760.44)" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#8a1c1c">14′ 1⅛″ / 429.7 cm</text>
+<text x="311.23" y="557.99" text-anchor="middle" transform="rotate(-0.19 311.23 557.99)" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#8a1c1c">13′ 1⅜″ / 399.7 cm</text>
+<text x="681.04" y="553.83" text-anchor="middle" transform="rotate(0.35 681.04 553.83)" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#8a1c1c">10′ 1½″ / 308.6 cm</text>
+<text x="823.19" y="761.17" text-anchor="middle" transform="rotate(89.81 823.19 761.17)" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#8a1c1c">14′ 4⅝″ / 438.6 cm</text>
+<text x="682.77" y="966.40" text-anchor="middle" transform="rotate(0.35 682.77 966.40)" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#8a1c1c">10′ 1½″ / 308.6 cm</text>
+<text x="540.62" y="759.07" text-anchor="middle" transform="rotate(89.81 540.62 759.07)" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#8a1c1c">14′ 4⅝″ / 438.6 cm</text>
+<text x="741.51" y="415.50" text-anchor="middle" transform="rotate(-0.67 741.51 415.50)" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#8a1c1c">5′ 6⅜″ / 168.6 cm</text>
+<text x="669.44" y="295.14" text-anchor="middle" transform="rotate(89.59 669.44 295.14)" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#8a1c1c">8′ 9¾″ / 268.6 cm</text>
+<text x="739.93" y="172.93" text-anchor="middle" transform="rotate(-0.67 739.93 172.93)" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#8a1c1c">5′ 6⅜″ / 168.6 cm</text>
+<text x="812" y="293.30" text-anchor="middle" transform="rotate(89.59 812 293.30)" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#8a1c1c">8′ 9¾″ / 268.6 cm</text>
+<text x="1226.67" y="962.20" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#8a1c1c">17′ 4½″ / 529.7 cm</text>
+<text x="1101.67" y="658.52" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#8a1c1c">9′ 10⅛″ / 300.0 cm</text>
+<text x="1274.83" y="510.36" text-anchor="middle" transform="rotate(90 1274.83 510.36)" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#8a1c1c">8′ 2⅜″ / 250.0 cm</text>
+<text x="1376.67" y="408.52" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#8a1c1c">7′ 6⅜″ / 229.7 cm</text>
+<text x="1478.51" y="685.36" text-anchor="middle" transform="rotate(-90 1478.51 685.36)" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#8a1c1c">19′ 0¼″ / 579.7 cm</text>
+<text x="974.83" y="810.36" text-anchor="middle" transform="rotate(90 974.83 810.36)" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#8a1c1c">10′ 9¾″ / 329.7 cm</text>
+<path d="M 56 1079.27 L 156 1079.27 L 156 1084.27 L 56 1084.27 Z" fill="#2b2b2b" />
+<path d="M 156 1079.27 L 256 1079.27 L 256 1084.27 L 156 1084.27 Z" fill="none" stroke="#2b2b2b" stroke-width="0.70" stroke-linejoin="round"/>
+<text x="56" y="1095.27" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#666666">0</text>
+<text x="156" y="1095.27" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#666666">1 m</text>
+<text x="256" y="1095.27" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#666666">2 m (6′ 6¾″)</text>
+<text x="1546.83" y="1095.27" text-anchor="end" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#666666">Dimensions are inside faces, from the corrected model. 29 laser readings applied. HouseScan — not a surveyed drawing.</text>
+</svg>

@@ -321,3 +321,67 @@ makes the output byte-deterministic between runs. The same `ZipWriter` serves `.
 **Alternatives.** ModelIO would have to run on-device and gives no control over prim naming
 or grouping, and nothing about it is testable on macOS. glTF can be produced later by
 conversion from the USDZ.
+
+## D20 — The floor plan is built once and rendered twice
+
+**What.** `FloorPlanExporter` produces a `PlanDrawing` — a list of polygons, lines, arcs and
+text — which `SVGRenderer` and `PDFPlanRenderer` each turn into their own format.
+
+**Why.** The SVG and the PDF have to show the same house. Writing the plan out separately
+for each format means a fix to one silently leaves the other wrong, and nobody finds out
+until somebody builds from the wrong drawing. With one drawing there is nothing to keep in
+step.
+
+**Alternatives.** Rendering the SVG and converting it to PDF would need an SVG renderer;
+Core Graphics could draw both but cannot be tested on macOS against the same code path the
+phone runs, and produces no SVG at all.
+
+## D21 — The PDF writer is written by hand
+
+**What.** `PDFWriter` emits PDF 1.4 directly: objects, content streams, a cross-reference
+table.
+
+**Why.** It is a few hundred lines of a well-documented format, every byte of it testable on
+macOS, against no dependency. Core Graphics would tie the exporter to a platform API that
+unit tests cannot exercise the same way the device does.
+
+**Known limit.** Helvetica advance widths are approximated rather than taken from the AFM
+tables, so centred text can be a couple of percent off centre. Exact metrics would mean
+embedding the tables for no visible gain at plan scale. Characters outside WinAnsiEncoding —
+prime marks, the eighths — are spelled out (`14' 4 1/8"`), because emitting them raw renders
+as something else entirely.
+
+## D22 — The .sh3d format was taken from Sweet Home 3D, not from its DTD
+
+**What.** `SweetHome3DExporter` writes no `<!DOCTYPE>` and uses `version='7400'`.
+
+**Why.** Both were found by building a known home with Sweet Home 3D's own model classes,
+saving it, and reading the file back (`Tools/sh3d-validate`). Neither is in the published
+DTD, and both are necessary:
+
+- Emitting the DOCTYPE makes the file **unloadable**. Sweet Home 3D's parser then fetches
+  `http://www.sweethome3d.com/SweetHome3D.dtd`, which does not itself parse: it has a stray
+  semicolon in `dimensionLine`'s `endMarkSize` and `CADATA` for `CDATA` in `camera`. The
+  error reads "The markup declarations ... must be well-formed", which looks like a fault in
+  the file being loaded and is not. This cost a full debugging cycle and is why the
+  validation runs against the real jar rather than against a schema.
+- `7400` is the **format** version. Sweet Home 3D 7.5 writes `7400`, not `7.5`.
+
+Lengths are centimetres and the plan's y axis points south, both confirmed the same way.
+
+**Known limit.** Sweet Home 3D can slope a wall's top from one end to the other but cannot
+express a wall that rises to a peak in the middle. A gable wall is therefore written at ridge
+height and the room carries a label describing the real ceiling. A shed ceiling exports
+exactly, via `heightAtEnd`.
+
+## D23 — A ceiling reading never flattens a ceiling known to slope
+
+**What.** When a room already has a sloped ceiling and only an eave height is measured, the
+solver shifts the whole surface to match the reading and keeps the slope, rather than
+replacing it with a flat ceiling at that height.
+
+**Why.** Found by the Sweet Home 3D validation: the twenty-foot great room was exporting at
+seventeen feet. A single reading taken at the wall says nothing whatever about the ridge, so
+treating it as the ceiling height discards the most distinctive thing about the room on the
+strength of a measurement that does not bear on it. A ridge reading, when there is one, is
+used directly.

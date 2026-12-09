@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1060.52" height="855.70" viewBox="0 0 1060.52 855.70">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="56" y="30" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="17" font-weight="600" fill="#1a1a1a">Test House — Basement</text>
+<text x="56" y="46" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="9" fill="#666666">1 room  ·  503.2 sq ft / 46.75 m²  ·  floor at -8′ 0″ / -243.8 cm</text>
+<path d="M 119.45 695.27 L 944.05 693.03 L 941.06 168.43 L 116.47 170.68 Z" fill="#f6f4ef" />
+<path d="M 106.79 695.30 L 956.79 693 L 956.86 718.40 L 106.86 720.70 Z" fill="#2b2b2b" />
+<path d="M 116.40 157.94 L 119.52 707.93 L 94.12 708.08 L 91 158.08 Z" fill="#2b2b2b" />
+<path d="M 953.72 168.40 L 103.73 170.71 L 103.67 145.31 L 953.65 143 Z" fill="#2b2b2b" />
+<path d="M 944.12 705.77 L 940.98 155.77 L 966.38 155.63 L 969.52 705.63 Z" fill="#2b2b2b" />
+<path d="M 117.93 392.29 L 118.39 473.58 L 92.59 473.73 L 92.13 392.43 Z" fill="#f6f4ef" />
+<path d="M 105.03 392.36 L 186.33 391.90" fill="none" stroke="#555555" stroke-width="1.10" stroke-linejoin="round"/>
+<path d="M 186.33 391.90 A 81.30 81.30 0 0 1 105.49 473.66" fill="none" stroke="#555555" stroke-width="0.70" stroke-linejoin="round" stroke-dasharray="3 2"/>
+<path d="M 236.79 694.75 L 316.79 694.53 L 316.86 720.33 L 236.86 720.55 Z" fill="#f6f4ef" />
+<path d="M 236.82 707.65 L 316.82 707.43" fill="none" stroke="#3b6ea5" stroke-width="1.60" stroke-linejoin="round"/>
+<path d="M 117.04 662.87 L 257.04 662.87 L 257.04 592.87 L 117.04 592.87 Z" fill="none" stroke="#9aa0a6" stroke-width="0.80" stroke-linejoin="round" stroke-dasharray="4 2"/>
+<path d="M 807.04 397.87 L 907.04 397.87 L 907.04 97.87 L 807.04 97.87 Z" fill="none" stroke="#9aa0a6" stroke-width="0.80" stroke-linejoin="round" stroke-dasharray="4 2"/>
+<text x="530.26" y="431.85" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#1a1a1a">Basement</text>
+<text x="530.26" y="443.85" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#666666">465.6 sq ft / 43.26 m²</text>
+<text x="530.26" y="454.85" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#666666">Ceiling 7′ 0″ / 213.4 cm</text>
+<text x="531.75" y="681.15" text-anchor="middle" transform="rotate(-0.16 531.75 681.15)" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#8a1c1c">27′ 0⅝″ / 824.6 cm</text>
+<text x="130.96" y="432.86" text-anchor="middle" transform="rotate(89.67 130.96 432.86)" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#8a1c1c">17′ 2½″ / 524.6 cm</text>
+<text x="528.76" y="182.56" text-anchor="middle" transform="rotate(-0.16 528.76 182.56)" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#8a1c1c">27′ 0⅝″ / 824.6 cm</text>
+<text x="929.55" y="430.85" text-anchor="middle" transform="rotate(89.67 929.55 430.85)" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#8a1c1c">17′ 2½″ / 524.6 cm</text>
+<path d="M 56 803.70 L 156 803.70 L 156 808.70 L 56 808.70 Z" fill="#2b2b2b" />
+<path d="M 156 803.70 L 256 803.70 L 256 808.70 L 156 808.70 Z" fill="none" stroke="#2b2b2b" stroke-width="0.70" stroke-linejoin="round"/>
+<text x="56" y="819.70" text-anchor="start" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#666666">0</text>
+<text x="156" y="819.70" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#666666">1 m</text>
+<text x="256" y="819.70" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#666666">2 m (6′ 6¾″)</text>
+<text x="1004.52" y="819.70" text-anchor="end" font-family="Helvetica, Arial, sans-serif" font-size="8" fill="#666666">Dimensions are inside faces, from the corrected model. 6 laser readings applied. HouseScan — not a surveyed drawing.</text>
+</svg>

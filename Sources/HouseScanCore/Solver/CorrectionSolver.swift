@@ -297,15 +297,28 @@ public struct CorrectionSolver: Sendable {
             guard !eaveReadings.isEmpty || !ridgeReadings.isEmpty else { continue }
 
             let room = level.rooms[ri]
+            let existing = room.ceilingSurface
             let eave = eaveReadings.isEmpty
-                ? room.ceilingSurface.eaveHeight
+                ? existing.eaveHeight
                 : eaveReadings.reduce(0, +) / Double(eaveReadings.count)
-            let ridge = ridgeReadings.isEmpty
-                ? eave
-                : ridgeReadings.reduce(0, +) / Double(ridgeReadings.count)
+
+            // With no ridge reading, a ceiling already known to slope keeps its slope: the
+            // whole surface shifts so the eaves match what was measured. Reading one height
+            // in a cathedral room must not flatten its ceiling — that would throw away the
+            // most distinctive thing about the room on the strength of a measurement that
+            // says nothing about the ridge.
+            let ridge: Double
+            if !ridgeReadings.isEmpty {
+                ridge = ridgeReadings.reduce(0, +) / Double(ridgeReadings.count)
+            } else if !existing.isFlat {
+                ridge = existing.peakHeight + (eave - existing.eaveHeight)
+            } else {
+                ridge = eave
+            }
 
             if ridge - eave > 0.02 {
-                let surface = Self.slopedCeiling(for: room, eave: eave, ridge: ridge)
+                // An existing shape is kept and re-levelled; only an unknown one is guessed.
+                let surface = Self.reshape(existing, for: room, eave: eave, ridge: ridge)
                 level.rooms[ri].ceiling = surface
                 notes.append("""
                 \(room.name): \(surface.describe(fmt)). \
@@ -326,6 +339,26 @@ public struct CorrectionSolver: Sendable {
             }
         }
         return notes
+    }
+
+    /// Keeps a ceiling's known shape and moves it to new eave and ridge heights, or picks a
+    /// shape when none is known.
+    static func reshape(
+        _ existing: CeilingSurface, for room: Room, eave: Double, ridge: Double
+    ) -> CeilingSurface {
+        switch existing {
+        case .shed(let low, let high, let edge):
+            // Keep which way it falls.
+            return low <= high
+                ? .shed(lowHeight: eave, highHeight: ridge, lowEdge: edge)
+                : .shed(lowHeight: ridge, highHeight: eave, lowEdge: edge)
+        case .gabled(_, _, let line, let halfSpan):
+            return .gabled(ridgeHeight: ridge, eaveHeight: eave, ridge: line, halfSpan: halfSpan)
+        case .hipped(_, _, let inset, let centre):
+            return .hipped(ridgeHeight: ridge, eaveHeight: eave, flatInset: inset, centre: centre)
+        case .flat:
+            return slopedCeiling(for: room, eave: eave, ridge: ridge)
+        }
     }
 
     /// Chooses the ceiling shape that fits the room, given an eave and a ridge height.

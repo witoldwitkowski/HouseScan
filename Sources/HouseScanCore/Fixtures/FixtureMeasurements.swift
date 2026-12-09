@@ -117,7 +117,26 @@ public enum FixtureMeasurements {
                 }
 
                 if plan.ceilingHeight {
-                    let height = truthRoom.walls.first?.current.height ?? truthLevel.defaultCeilingHeight
+                    // The eave height: what a meter on the floor reads at the room's edge.
+                    let height = truthRoom.ceilingSurface.eaveHeight
+
+                    // A sloped ceiling needs a second reading, under the highest point.
+                    // Without it the eave reading alone cannot describe the ceiling, which
+                    // is exactly the task the review is meant to raise.
+                    if !truthRoom.ceilingSurface.isFlat {
+                        measurements.append(Measurement(
+                            id: MeasurementID(FixtureBuilder.stableUUID("\(room.name)/m/ridge")),
+                            target: .ridgeHeight(room.id),
+                            instruction: """
+                            Stand under the highest point of the ceiling, put the meter flat \
+                            on the floor and aim straight up.
+                            """,
+                            status: .taken,
+                            createdBy: .llm,
+                            createdAt: Date(timeIntervalSince1970: 0),
+                            confirmedValue: truthRoom.ceilingSurface.peakHeight
+                        ))
+                    }
                     measurements.append(Measurement(
                         id: MeasurementID(FixtureBuilder.stableUUID("\(room.name)/m/ceiling")),
                         target: .ceilingHeight(room.id),

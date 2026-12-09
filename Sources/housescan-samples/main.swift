@@ -10,14 +10,14 @@ import HouseScanCore
 ///   reports accuracy, which is what the LLM fallback threshold is set from.
 @main
 struct Tool {
-    static func main() async {
+    static func main() async throws {
         let args = Array(CommandLine.arguments.dropFirst())
         let command = args.first ?? "help"
 
         switch command {
         case "samples":
             let dir = URL(fileURLWithPath: args.count > 1 ? args[1] : "samples")
-            await SampleGenerator.run(outputDirectory: dir)
+            try SampleGenerator.run(outputDirectory: dir)
 
         case "laser-fixtures":
             let dir = URL(fileURLWithPath: args.count > 1 ? args[1] : "test-assets/laser")

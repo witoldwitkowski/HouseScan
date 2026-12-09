@@ -230,7 +230,7 @@ public enum FixtureBuilder {
         }
 
         var project = Project(
-            id: ID(stableUUID("project/\(name)")),
+            id: HouseScanCore.ID(stableUUID("project/\(name)")),
             name: name,
             createdAt: Date(timeIntervalSince1970: 1_765_000_000),
             modifiedAt: Date(timeIntervalSince1970: 1_765_000_000),

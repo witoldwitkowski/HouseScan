@@ -1,0 +1,24 @@
+# Written by housescan-samples. Lengths in centimetres, areas in square metres.
+levels=3
+walls=50
+rooms=12
+doorsAndWindows=29
+furniture=19
+planWidthCm=1404.12:0.5
+planDepthCm=834.06:0.5
+totalRoomAreaM2=184.125:0.2
+tallestWallCm=609.45:0.5
+thinnestWallCm=11.43:0.5
+thickestWallCm=25.40:0.5
+roomArea.Basement=43.258:0.05
+roomArea.Bathroom=5.502:0.05
+roomArea.Great\ Room=23.248:0.05
+roomArea.Great\ Room\ Upper=23.204:0.05
+roomArea.Hallway=11.618:0.05
+roomArea.Kitchen=13.155:0.05
+roomArea.Living\ Room=18.213:0.05
+roomArea.Office=13.533:0.05
+roomArea.Primary\ Bedroom=17.174:0.05
+roomArea.Stair\ Landing=4.527:0.05
+roomArea.Stairwell=4.528:0.05
+roomArea.Sun\ Room=6.165:0.05
