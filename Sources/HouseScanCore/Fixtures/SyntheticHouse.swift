@@ -27,6 +27,12 @@ public enum SyntheticHouse {
         public var wallThickness: Double
         public var openings: [OpeningSpec]
         public var furniture: [FurnitureSpec]
+        /// A sloped or cathedral ceiling. Nil means flat at `ceilingHeight`.
+        public var ceiling: CeilingSurface?
+        /// The floor is open to the level below: a stairwell, or a double-height void.
+        public var floorIsOpen: Bool
+        /// This room is the upper void of a double-height space.
+        public var isOpenToBelow: Bool
 
         public init(
             name: String,
@@ -35,7 +41,10 @@ public enum SyntheticHouse {
             ceilingHeight: Double = 2.4384,
             wallThickness: Double = 0.1143,
             openings: [OpeningSpec] = [],
-            furniture: [FurnitureSpec] = []
+            furniture: [FurnitureSpec] = [],
+            ceiling: CeilingSurface? = nil,
+            floorIsOpen: Bool = false,
+            isOpenToBelow: Bool = false
         ) {
             self.name = name
             self.category = category
@@ -44,6 +53,14 @@ public enum SyntheticHouse {
             self.wallThickness = wallThickness
             self.openings = openings
             self.furniture = furniture
+            self.ceiling = ceiling
+            self.floorIsOpen = floorIsOpen
+            self.isOpenToBelow = isOpenToBelow
+        }
+
+        /// The tallest the walls need to be, which under a cathedral ceiling is the ridge.
+        public var maximumWallHeight: Double {
+            ceiling?.peakHeight ?? ceilingHeight
         }
     }
 
@@ -235,10 +252,129 @@ public enum SyntheticHouse {
             ]
         )
 
+        // --- The awkward parts of a real house ---------------------------------------
+        //
+        // A plan from an assessor's office is never a grid of rectangles: rooms have
+        // insets and re-entrant corners, bays are chamfered at 45 degrees, and a great room
+        // runs up through two storeys. Each of those is in the fixture, because each one
+        // breaks something different.
+
+        // An L-shaped great room under a 20 ft cathedral ceiling, open to the second floor.
+        // Six corners, one of them re-entrant, which is what a naive outline walk gets wrong.
+        let greatRoomCorners = [
+            Point2(8.5, 0), Point2(14.0, 0), Point2(14.0, 6.0),
+            Point2(11.5, 6.0), Point2(11.5, 3.5), Point2(8.5, 3.5),
+        ]
+        let greatRoom = RoomSpec(
+            name: "Great Room",
+            category: .livingRoom,
+            corners: greatRoomCorners,
+            ceilingHeight: 2.4384,
+            wallThickness: ext,
+            openings: [
+                OpeningSpec(kind: .window, wallIndex: 0, position: 0.35, width: 1.8, height: 1.5, sill: 0.8),
+                OpeningSpec(kind: .window, wallIndex: 1, position: 0.3, width: 1.2, height: 1.4, sill: 0.9),
+                // A tall gable window, up where the ceiling climbs.
+                OpeningSpec(kind: .window, wallIndex: 1, position: 0.7, width: 1.2, height: 2.4, sill: 3.6),
+                OpeningSpec(kind: .opening, wallIndex: 5, position: 0.5, width: 2.4, height: 2.3),
+            ],
+            furniture: [
+                FurnitureSpec(category: "sofa", position: Point2(12.0, 1.4), dimensions: Point3(2.4, 0.85, 1.0)),
+                // Against the east wall, so its depth runs along x and its width along y.
+                FurnitureSpec(category: "fireplace", position: Point2(13.7, 3.0), dimensions: Point3(0.4, 1.2, 1.6)),
+            ],
+            // 8 ft at the eaves climbing to 20 ft at the ridge: the ceiling the user asked
+            // about. The ridge runs along the long axis of the rectangular part.
+            ceiling: .gabled(
+                ridgeHeight: Length.fromFeet(20),
+                eaveHeight: Length.fromFeet(8),
+                ridge: Segment2(a: Point2(8.5, 3.0), b: Point2(14.0, 3.0)),
+                halfSpan: 3.0
+            )
+        )
+
+        // A sun room filling the great room's notch, with a 45-degree chamfered corner —
+        // the shape the assessor's plan shows on its bay.
+        let sunRoom = RoomSpec(
+            name: "Sun Room",
+            category: .unidentified,
+            corners: [
+                Point2(8.5, 3.5), Point2(11.5, 3.5), Point2(11.5, 5.2),
+                Point2(10.7, 6.0), Point2(8.5, 6.0),
+            ],
+            ceilingHeight: 2.4384,
+            wallThickness: ext,
+            openings: [
+                OpeningSpec(kind: .window, wallIndex: 1, position: 0.5, width: 1.0, height: 1.3, sill: 0.9),
+                // A window in the chamfer itself.
+                OpeningSpec(kind: .window, wallIndex: 2, position: 0.5, width: 0.8, height: 1.3, sill: 0.9),
+                OpeningSpec(kind: .door, wallIndex: 4, position: 0.5, width: 0.813, height: 2.032),
+            ],
+            // A lean-to roof over the sun room: low at the house, high at the glass.
+            ceiling: .shed(
+                lowHeight: 2.4384, highHeight: 3.3528,
+                lowEdge: Segment2(a: Point2(8.5, 3.5), b: Point2(11.5, 3.5))
+            )
+        )
+
+        // The stairwell, in the same place on both floors.
+        let stairFootprint = [
+            Point2(5.5, 5.5), Point2(7.3, 5.5), Point2(7.3, 8.3), Point2(5.5, 8.3),
+        ]
+        let stairwell = RoomSpec(
+            name: "Stairwell",
+            category: .stairwell,
+            corners: stairFootprint,
+            ceilingHeight: Length.fromFeet(17),  // open the whole way up to the floor above
+            wallThickness: t,
+            openings: [
+                OpeningSpec(kind: .opening, wallIndex: 0, position: 0.5, width: 1.1, height: 2.1),
+            ],
+            furniture: [
+                FurnitureSpec(category: "stairs", position: Point2(6.4, 6.9), dimensions: Point3(1.1, 2.9, 2.6)),
+            ]
+        )
+
+        let stairLanding = RoomSpec(
+            name: "Stair Landing",
+            category: .stairwell,
+            corners: stairFootprint,
+            ceilingHeight: 2.3368,
+            wallThickness: t,
+            openings: [
+                OpeningSpec(kind: .opening, wallIndex: 0, position: 0.5, width: 1.1, height: 2.1),
+            ],
+            // The floor is open where the stair comes up.
+            floorIsOpen: true
+        )
+
+        // The upper half of the great room: walls, no floor, under the same cathedral ridge.
+        let greatRoomVoid = RoomSpec(
+            name: "Great Room Upper",
+            category: .livingRoom,
+            corners: greatRoomCorners,
+            ceilingHeight: Length.fromFeet(12),
+            wallThickness: ext,
+            openings: [],
+            ceiling: .gabled(
+                ridgeHeight: Length.fromFeet(20) - 2.7432,
+                eaveHeight: Length.fromFeet(8) - 2.7432 + 2.4384,
+                ridge: Segment2(a: Point2(8.5, 3.0), b: Point2(14.0, 3.0)),
+                halfSpan: 3.0
+            ),
+            isOpenToBelow: true
+        )
+
         return [
             LevelSpec(name: "Basement", elevation: -2.4384, storyIndex: -1, rooms: [basement]),
-            LevelSpec(name: "First Floor", elevation: 0, storyIndex: 0, rooms: [living, kitchen, hallway, bathroom]),
-            LevelSpec(name: "Second Floor", elevation: 2.7432, storyIndex: 1, rooms: [bedroom, office]),
+            LevelSpec(
+                name: "First Floor", elevation: 0, storyIndex: 0,
+                rooms: [living, kitchen, hallway, bathroom, greatRoom, sunRoom, stairwell]
+            ),
+            LevelSpec(
+                name: "Second Floor", elevation: 2.7432, storyIndex: 1,
+                rooms: [bedroom, office, stairLanding, greatRoomVoid]
+            ),
         ]
     }
 
@@ -249,53 +385,80 @@ public enum SyntheticHouse {
     /// Each entry moves one corner of one room by a given amount, producing wall-length
     /// errors in the one-to-three-inch band that this app exists to remove.
     public struct CaptureError: Sendable {
-        public var levelIndex: Int
-        public var roomIndex: Int
+        public var roomName: String
         public var cornerIndex: Int
         public var displacement: Point2
         public var note: String
+
+        public init(roomName: String, cornerIndex: Int, displacement: Point2, note: String) {
+            self.roomName = roomName
+            self.cornerIndex = cornerIndex
+            self.displacement = displacement
+            self.note = note
+        }
     }
 
     public static var captureErrors: [CaptureError] {
         let inch = Length.metresPerInch
         return [
             // First floor: living room reads long on the south wall and short on the east.
-            CaptureError(levelIndex: 1, roomIndex: 0, cornerIndex: 1,
+            CaptureError(roomName: "Living Room", cornerIndex: 1,
                          displacement: Point2(2.0 * inch, -0.8 * inch),
                          note: "Living room south-east corner out by about 2 inches"),
-            CaptureError(levelIndex: 1, roomIndex: 0, cornerIndex: 3,
+            CaptureError(roomName: "Living Room", cornerIndex: 3,
                          displacement: Point2(-1.1 * inch, 1.4 * inch),
                          note: "Living room north-west corner out by about 1.5 inches"),
             // Kitchen: the far wall reads short, the classic cabinet-occlusion error.
-            CaptureError(levelIndex: 1, roomIndex: 1, cornerIndex: 1,
+            CaptureError(roomName: "Kitchen", cornerIndex: 1,
                          displacement: Point2(-2.6 * inch, 0.5 * inch),
                          note: "Kitchen east wall short by about 2.6 inches behind the units"),
-            CaptureError(levelIndex: 1, roomIndex: 1, cornerIndex: 2,
+            CaptureError(roomName: "Kitchen", cornerIndex: 2,
                          displacement: Point2(-2.2 * inch, -1.0 * inch),
                          note: "Kitchen north-east corner out by about 2.4 inches"),
             // Hallway: a long narrow space drifts along its length.
-            CaptureError(levelIndex: 1, roomIndex: 2, cornerIndex: 1,
+            CaptureError(roomName: "Hallway", cornerIndex: 1,
                          displacement: Point2(2.9 * inch, 0.6 * inch),
                          note: "Hallway reads 2.9 inches long"),
-            CaptureError(levelIndex: 1, roomIndex: 2, cornerIndex: 2,
+            CaptureError(roomName: "Hallway", cornerIndex: 2,
                          displacement: Point2(2.4 * inch, -1.2 * inch),
                          note: "Hallway north-east corner out by about 2.7 inches"),
             // Bathroom: the already-skewed room gets its skew exaggerated.
-            CaptureError(levelIndex: 1, roomIndex: 3, cornerIndex: 2,
+            CaptureError(roomName: "Bathroom", cornerIndex: 2,
                          displacement: Point2(1.8 * inch, 1.9 * inch),
                          note: "Bathroom skew exaggerated by about 2.6 inches"),
-            CaptureError(levelIndex: 1, roomIndex: 3, cornerIndex: 3,
+            CaptureError(roomName: "Bathroom", cornerIndex: 3,
                          displacement: Point2(-1.3 * inch, 1.1 * inch),
                          note: "Bathroom north-west corner out by about 1.7 inches"),
             // Second floor.
-            CaptureError(levelIndex: 2, roomIndex: 0, cornerIndex: 2,
+            CaptureError(roomName: "Primary Bedroom", cornerIndex: 2,
                          displacement: Point2(-1.9 * inch, 2.3 * inch),
                          note: "Bedroom north-east corner out by about 3 inches"),
-            CaptureError(levelIndex: 2, roomIndex: 1, cornerIndex: 1,
+            CaptureError(roomName: "Office", cornerIndex: 1,
                          displacement: Point2(1.5 * inch, -0.9 * inch),
                          note: "Office east wall reads 1.5 inches long"),
+            // The L-shaped great room: the re-entrant corner is where scans drift most.
+            CaptureError(roomName: "Great Room", cornerIndex: 2,
+                         displacement: Point2(2.3 * inch, -1.6 * inch),
+                         note: "Great Room far corner out by about 2.8 inches"),
+            CaptureError(roomName: "Great Room", cornerIndex: 4,
+                         displacement: Point2(-1.4 * inch, 2.1 * inch),
+                         note: "Great Room re-entrant corner out by about 2.5 inches"),
+            // The chamfered bay: an angled wall, which squaring-up logic can ruin.
+            CaptureError(roomName: "Sun Room", cornerIndex: 2,
+                         displacement: Point2(1.7 * inch, 1.2 * inch),
+                         note: "Sun Room chamfer start out by about 2 inches"),
+            CaptureError(roomName: "Sun Room", cornerIndex: 3,
+                         displacement: Point2(-2.1 * inch, 0.9 * inch),
+                         note: "Sun Room chamfer end out by about 2.3 inches"),
+            // The stairwell, a tall narrow shaft that scans badly.
+            CaptureError(roomName: "Stairwell", cornerIndex: 1,
+                         displacement: Point2(1.9 * inch, -0.7 * inch),
+                         note: "Stairwell reads 1.9 inches wide"),
+            CaptureError(roomName: "Stair Landing", cornerIndex: 2,
+                         displacement: Point2(-1.5 * inch, 1.8 * inch),
+                         note: "Stair landing corner out by about 2.3 inches"),
             // Basement.
-            CaptureError(levelIndex: 0, roomIndex: 0, cornerIndex: 2,
+            CaptureError(roomName: "Basement", cornerIndex: 2,
                          displacement: Point2(-2.8 * inch, 1.6 * inch),
                          note: "Basement north-east corner out by about 3.2 inches"),
         ]

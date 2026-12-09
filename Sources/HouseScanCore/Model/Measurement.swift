@@ -36,6 +36,10 @@ public enum MeasurementTarget: Codable, Sendable, Hashable {
     /// A corner-to-corner diagonal, used to pin down the room's squareness.
     case diagonal(from: FeatureRef, to: FeatureRef)
     case ceilingHeight(RoomID)
+    /// Height straight up to the highest point of a sloped or cathedral ceiling.
+    case ridgeHeight(RoomID)
+    /// Height to the ceiling at a named point, for working out a slope.
+    case ceilingHeightAt(RoomID, FeatureRef)
     /// Thickness of a wall, normally read at a door jamb.
     case wallThickness(WallID, atOpening: OpeningID?)
     case openingDimension(OpeningID, OpeningDimension)
@@ -47,6 +51,7 @@ public enum MeasurementTarget: Codable, Sendable, Hashable {
         case .wallLength(let w): w
         case .wallThickness(let w, _): w
         case .diagonal(let a, let b), .pointToPoint(let a, let b): a.wallID ?? b.wallID
+        case .ceilingHeightAt(_, let f): f.wallID
         default: nil
         }
     }
@@ -66,6 +71,8 @@ public enum MeasurementTarget: Codable, Sendable, Hashable {
         case .wallLength: "wall_length"
         case .diagonal: "diagonal"
         case .ceilingHeight: "ceiling_height"
+        case .ridgeHeight: "ridge_height"
+        case .ceilingHeightAt: "ceiling_height_at"
         case .wallThickness: "wall_thickness"
         case .openingDimension: "opening_dimension"
         case .pointToPoint: "point_to_point"

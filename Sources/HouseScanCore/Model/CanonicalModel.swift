@@ -39,6 +39,8 @@ public struct Project: Codable, Sendable, Identifiable {
     public var settings: ProjectSettings
     public var levels: [Level]
     public var links: [InterRoomLink]
+    /// Stairs and double-height spaces linking the levels.
+    public var verticalConnections: [VerticalConnection]
     public var ledger: CostLedger
     /// Set once the user confirms their meter's reference-edge setting (one-time prompt).
     public var referenceEdgeConfirmed: Bool
@@ -51,6 +53,7 @@ public struct Project: Codable, Sendable, Identifiable {
         settings: ProjectSettings = ProjectSettings(),
         levels: [Level] = [],
         links: [InterRoomLink] = [],
+        verticalConnections: [VerticalConnection] = [],
         ledger: CostLedger = CostLedger(),
         referenceEdgeConfirmed: Bool = false
     ) {
@@ -61,8 +64,25 @@ public struct Project: Codable, Sendable, Identifiable {
         self.settings = settings
         self.levels = levels
         self.links = links
+        self.verticalConnections = verticalConnections
         self.ledger = ledger
         self.referenceEdgeConfirmed = referenceEdgeConfirmed
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(HouseScanCore.ID<Project>.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        modifiedAt = try c.decode(Date.self, forKey: .modifiedAt)
+        settings = try c.decode(ProjectSettings.self, forKey: .settings)
+        levels = try c.decode([Level].self, forKey: .levels)
+        links = try c.decodeIfPresent([InterRoomLink].self, forKey: .links) ?? []
+        verticalConnections = try c.decodeIfPresent(
+            [VerticalConnection].self, forKey: .verticalConnections
+        ) ?? []
+        ledger = try c.decodeIfPresent(CostLedger.self, forKey: .ledger) ?? CostLedger()
+        referenceEdgeConfirmed = try c.decodeIfPresent(Bool.self, forKey: .referenceEdgeConfirmed) ?? false
     }
 
     public var allRooms: [Room] { levels.flatMap(\.rooms) }
@@ -246,6 +266,18 @@ public struct Room: Codable, Sendable, Identifiable {
     public var scannedAt: Date?
     /// How this room was placed relative to the rest of the level.
     public var placement: RoomPlacement
+    /// The shape of the ceiling. Flat unless a reading or the user says otherwise.
+    ///
+    /// Stored rather than derived, because a cathedral ceiling cannot be recovered from the
+    /// wall heights alone: RoomPlan reports a wall that runs up to a ridge as a tall
+    /// rectangle, so the slope has to be measured or entered.
+    public var ceiling: CeilingSurface?
+    /// `true` when the floor is open to the level below, as in a stairwell or the lower part
+    /// of a double-height space. Such a room gets no floor slab in the exports.
+    public var floorIsOpen: Bool
+    /// `true` when this room is the upper void of a double-height space whose floor belongs
+    /// to the level below. It contributes walls but no floor and no separate area.
+    public var isOpenToBelow: Bool
 
     public init(
         id: RoomID = ID(),
@@ -261,7 +293,10 @@ public struct Room: Codable, Sendable, Identifiable {
         rawCaptureFilename: String? = nil,
         rawUSDZFilename: String? = nil,
         scannedAt: Date? = nil,
-        placement: RoomPlacement = .init()
+        placement: RoomPlacement = .init(),
+        ceiling: CeilingSurface? = nil,
+        floorIsOpen: Bool = false,
+        isOpenToBelow: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -277,6 +312,9 @@ public struct Room: Codable, Sendable, Identifiable {
         self.rawUSDZFilename = rawUSDZFilename
         self.scannedAt = scannedAt
         self.placement = placement
+        self.ceiling = ceiling
+        self.floorIsOpen = floorIsOpen
+        self.isOpenToBelow = isOpenToBelow
     }
 
     public func wall(id: WallID) -> Wall? { walls.first { $0.id == id } }
@@ -293,11 +331,34 @@ public struct Room: Codable, Sendable, Identifiable {
 
     public var floorAreaSquareMetres: Double { Polygon2.area(floorOutline) }
 
-    /// Average of the corrected wall heights; the practical ceiling height.
-    public var ceilingHeight: Double {
+    /// The ceiling, falling back to a flat one at the scanned wall height.
+    public var ceilingSurface: CeilingSurface {
+        ceiling ?? .flat(height: scannedWallHeight)
+    }
+
+    /// Average of the corrected wall heights, as the scan reports them.
+    public var scannedWallHeight: Double {
         guard !walls.isEmpty else { return 0 }
         return walls.map(\.current.height).reduce(0, +) / Double(walls.count)
     }
+
+    /// The height to quote for the room as a whole: the eaves when the ceiling slopes.
+    public var ceilingHeight: Double { ceilingSurface.eaveHeight }
+
+    /// The highest point of the ceiling. Equal to `ceilingHeight` in a flat room.
+    public var peakCeilingHeight: Double { ceilingSurface.peakHeight }
+
+    public var hasCathedralCeiling: Bool { ceilingSurface.isCathedral }
+
+    /// Enclosed volume, following the ceiling rather than assuming a box.
+    public var volumeCubicMetres: Double {
+        let outline = floorOutline
+        guard outline.count >= 3 else { return 0 }
+        return Polygon2.area(outline) * ceilingSurface.averageHeight(over: outline)
+    }
+
+    /// Whether this room gets a floor slab in the exports.
+    public var hasFloorSlab: Bool { !floorIsOpen && !isOpenToBelow }
 
     public var hasUnappliedMeasurements: Bool {
         measurements.contains { $0.status == .taken }
@@ -643,5 +704,98 @@ public struct InterRoomLink: Codable, Sendable, Identifiable {
         self.openingB = openingB
         self.measuredThickness = measuredThickness
         self.createdByLLM = createdByLLM
+    }
+}
+
+// MARK: - Vertical connections
+
+public enum VerticalConnectionKind: String, Codable, Sendable, CaseIterable {
+    /// A staircase between two levels.
+    case stair
+    /// A room open to the level below: the upper part of a double-height space.
+    case openToBelow
+    /// A hatch or a loft ladder.
+    case hatch
+
+    public var displayName: String {
+        switch self {
+        case .stair: "Stair"
+        case .openToBelow: "Open to below"
+        case .hatch: "Hatch"
+        }
+    }
+}
+
+/// Links two levels, so a stairwell is one thing in the model rather than two unrelated
+/// rooms that happen to sit above each other.
+///
+/// Without this a staircase is invisible to the exports: the upper level gets a floor slab
+/// across the opening, and the floor plans show no route between storeys.
+public struct VerticalConnection: Codable, Sendable, Identifiable {
+    public var id: UUID
+    public var kind: VerticalConnectionKind
+    /// The level the stair starts from.
+    public var lowerLevel: LevelID
+    public var upperLevel: LevelID
+    /// The room on each level. For a stair these are the stairwell and the landing.
+    public var lowerRoom: RoomID
+    public var upperRoom: RoomID
+    /// Number of risers, when known. Used to check the floor-to-floor height.
+    public var riserCount: Int?
+    public var note: String?
+
+    public init(
+        id: UUID = UUID(),
+        kind: VerticalConnectionKind,
+        lowerLevel: LevelID,
+        upperLevel: LevelID,
+        lowerRoom: RoomID,
+        upperRoom: RoomID,
+        riserCount: Int? = nil,
+        note: String? = nil
+    ) {
+        self.id = id
+        self.kind = kind
+        self.lowerLevel = lowerLevel
+        self.upperLevel = upperLevel
+        self.lowerRoom = lowerRoom
+        self.upperRoom = upperRoom
+        self.riserCount = riserCount
+        self.note = note
+    }
+
+    /// Floor-to-floor rise implied by the riser count, at a typical 7¾″ riser.
+    public var impliedRise: Double? {
+        riserCount.map { Double($0) * Length.fromInches(7.75) }
+    }
+}
+
+extension Project {
+    /// Connections involving a given level.
+    public func verticalConnections(touching levelID: LevelID) -> [VerticalConnection] {
+        verticalConnections.filter { $0.lowerLevel == levelID || $0.upperLevel == levelID }
+    }
+
+    /// Checks each staircase against the measured floor-to-floor height of its levels.
+    ///
+    /// A stair whose riser count does not match the gap between the storeys is a sign that
+    /// one of the levels has the wrong elevation, which is otherwise easy to miss.
+    public func stairConsistencyWarnings(tolerance: Double = Length.fromInches(3)) -> [String] {
+        var warnings: [String] = []
+        let fmt = LengthFormatter.standard
+        for connection in verticalConnections where connection.kind == .stair {
+            guard let lower = level(id: connection.lowerLevel),
+                  let upper = level(id: connection.upperLevel),
+                  let implied = connection.impliedRise else { continue }
+            let actual = upper.elevation - lower.elevation
+            if abs(actual - implied) > tolerance {
+                warnings.append("""
+                The stair from \(lower.name) to \(upper.name) has \(connection.riserCount ?? 0) \
+                risers, implying a rise of \(fmt.bothCompact(implied)), but the levels are \
+                \(fmt.bothCompact(actual)) apart. Check the riser count or the level elevations.
+                """)
+            }
+        }
+        return warnings
     }
 }

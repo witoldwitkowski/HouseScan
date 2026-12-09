@@ -59,7 +59,10 @@ struct ReviewPromptTests {
         let text = json.compact()
         #expect(!text.contains("transform"), "no raw transforms")
         #expect(!text.contains("polygonCorners"), "no raw mesh data")
-        #expect(!text.contains("-4"), "no UUIDs: tokens are short")
+        // Tokens, not UUIDs: no 36-character identifier anywhere in the payload.
+        let uuidPattern = #"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"#
+        #expect(text.range(of: uuidPattern, options: .regularExpression) == nil,
+                "the payload should carry short tokens, not UUIDs")
         // A room summary should be a few thousand characters, not tens of thousands.
         #expect(text.count < 8000, "payload was \(text.count) characters")
     }

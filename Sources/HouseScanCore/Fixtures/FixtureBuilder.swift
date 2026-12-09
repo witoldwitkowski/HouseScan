@@ -56,9 +56,15 @@ public enum FixtureBuilder {
                 category: .wall,
                 confidence: .high,
                 completedEdges: Set(WallEdge.allCases),
-                dimensions: Point3(dir.length, spec.ceilingHeight, spec.wallThickness),
+                dimensions: Point3(
+                    dir.length,
+                    // Under a cathedral ceiling the wall runs up to the ridge, which is what
+                    // RoomPlan sees: one tall surface, with the slope above it invisible.
+                    wallHeight(spec, a, b),
+                    spec.wallThickness
+                ),
                 transform: Mat4.surface(
-                    centre: PlanProjection.world(mid, elevation: spec.ceilingHeight / 2),
+                    centre: PlanProjection.world(mid, elevation: wallHeight(spec, a, b) / 2),
                     yaw: yaw
                 ),
                 story: storyIndex,
@@ -147,6 +153,12 @@ public enum FixtureBuilder {
         )
     }
 
+    /// How tall a wall is, following the ceiling above it.
+    static func wallHeight(_ spec: SyntheticHouse.RoomSpec, _ a: Point2, _ b: Point2) -> Double {
+        guard let ceiling = spec.ceiling else { return spec.ceilingHeight }
+        return ceiling.profile(along: Segment2(a: a, b: b)).map(\.height).max() ?? spec.ceilingHeight
+    }
+
     static func sectionLabel(for category: RoomCategory) -> String? {
         switch category {
         case .livingRoom, .bedroom, .bathroom, .kitchen, .diningRoom: category.rawValue
@@ -175,7 +187,7 @@ public enum FixtureBuilder {
             for (ri, roomSpec) in levelSpec.rooms.enumerated() {
                 var displacements: [Int: Point2] = [:]
                 if variant == .captured {
-                    for e in errors where e.levelIndex == li && e.roomIndex == ri {
+                    for e in errors where e.roomName == roomSpec.name {
                         displacements[e.cornerIndex, default: .zero] =
                             (displacements[e.cornerIndex] ?? .zero) + e.displacement
                     }
@@ -197,6 +209,9 @@ public enum FixtureBuilder {
                 )
                 room.id = RoomID(stableUUID("\(levelSpec.name)/\(roomSpec.name)/room"))
                 room.category = roomSpec.category
+                room.ceiling = roomSpec.ceiling ?? .flat(height: roomSpec.ceilingHeight)
+                room.floorIsOpen = roomSpec.floorIsOpen
+                room.isOpenToBelow = roomSpec.isOpenToBelow
                 room.rawCaptureFilename = "raw/\(roomSpec.name.replacingOccurrences(of: " ", with: "-").lowercased()).json"
                 room.photos = samplePhotos(for: roomSpec)
                 rooms.append(room)
@@ -222,7 +237,70 @@ public enum FixtureBuilder {
             levels: levels
         )
         project.links = inferLinks(in: project)
+        project.verticalConnections = inferVerticalConnections(in: project)
         return project
+    }
+
+    /// Links rooms that sit above each other and are open between storeys.
+    ///
+    /// A stairwell and the landing above it are matched by footprint overlap, which is how
+    /// the app does it too when the user has not said so explicitly.
+    public static func inferVerticalConnections(
+        in project: Project, minimumOverlapFraction: Double = 0.5
+    ) -> [VerticalConnection] {
+        var connections: [VerticalConnection] = []
+        let ordered = project.levels.sorted { $0.elevation < $1.elevation }
+
+        for i in 0..<max(ordered.count - 1, 0) {
+            let lower = ordered[i], upper = ordered[i + 1]
+            let rise = upper.elevation - lower.elevation
+
+            for lowerRoom in lower.rooms {
+                for upperRoom in upper.rooms {
+                    // Only rooms that are actually open between storeys.
+                    let stairish = lowerRoom.category == .stairwell && upperRoom.category == .stairwell
+                    let void = upperRoom.isOpenToBelow
+                    guard stairish || void else { continue }
+                    guard overlapFraction(lowerRoom, upperRoom) >= minimumOverlapFraction else { continue }
+
+                    connections.append(VerticalConnection(
+                        id: stableUUID("vertical/\(lower.name)/\(lowerRoom.name)/\(upperRoom.name)"),
+                        kind: void ? .openToBelow : .stair,
+                        lowerLevel: lower.id, upperLevel: upper.id,
+                        lowerRoom: lowerRoom.id, upperRoom: upperRoom.id,
+                        riserCount: stairish ? Int((rise / Length.fromInches(7.75)).rounded()) : nil,
+                        note: void
+                            ? "\(upperRoom.name) is open to \(lowerRoom.name) below."
+                            : "Stair from \(lower.name) to \(upper.name)."
+                    ))
+                }
+            }
+        }
+        return connections
+    }
+
+    /// How much of the smaller room's footprint lies inside the other's.
+    static func overlapFraction(_ a: Room, _ b: Room) -> Double {
+        let outlineA = a.floorOutline, outlineB = b.floorOutline
+        guard outlineA.count >= 3, outlineB.count >= 3 else { return 0 }
+        // Sampled rather than clipped: exact polygon intersection is far more machinery
+        // than this needs, and a sampled estimate is ample for deciding whether one room
+        // sits above another.
+        let box = Polygon2.boundingBox(outlineA)
+        var inside = 0, total = 0
+        let steps = 20
+        for i in 0..<steps {
+            for j in 0..<steps {
+                let p = Point2(
+                    box.min.x + (box.max.x - box.min.x) * (Double(i) + 0.5) / Double(steps),
+                    box.min.y + (box.max.y - box.min.y) * (Double(j) + 0.5) / Double(steps)
+                )
+                guard Polygon2.contains(outlineA, p) else { continue }
+                total += 1
+                if Polygon2.contains(outlineB, p) { inside += 1 }
+            }
+        }
+        return total > 0 ? Double(inside) / Double(total) : 0
     }
 
     static func samplePhotos(for spec: SyntheticHouse.RoomSpec) -> [RoomPhoto] {

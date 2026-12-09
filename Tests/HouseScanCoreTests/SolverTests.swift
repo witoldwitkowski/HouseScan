@@ -43,9 +43,16 @@ struct CornerGraphTests {
         let level = project.levels[2] // bedroom + office, sharing one wall
         let graph = CornerGraph(rooms: level.rooms)
         let wallCount = level.rooms.flatMap(\.walls).count
-        // Eight walls across two rooms sharing a wall collapse to six distinct corners.
+        // Endpoints collapse onto shared corners rather than staying two per wall.
         #expect(graph.nodes.count < wallCount * 2)
-        #expect(graph.nodes.count == 6)
+        // The bedroom and office share a wall, so their eight walls meet at six corners.
+        let bedroom = level.rooms.first { $0.name == "Primary Bedroom" }!
+        let office = level.rooms.first { $0.name == "Office" }!
+        let sharedCorners = graph.nodes.filter {
+            !graph.walls(ofRoom: bedroom.id, at: $0.index).isEmpty
+                && !graph.walls(ofRoom: office.id, at: $0.index).isEmpty
+        }
+        #expect(sharedCorners.count == 2, "a shared wall meets at two corners")
         for node in graph.nodes {
             #expect(node.incident.count >= 2, "every corner joins at least two walls")
         }

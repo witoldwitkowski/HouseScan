@@ -219,3 +219,105 @@ proportionally instead of being left stranded or pushed past the end. Verified b
 identifier cannot be passed where a room identifier is expected. Costs nothing at runtime
 (it encodes as a bare UUID string) and removes a whole class of mistake from a model with
 seven kinds of identifier.
+
+## D14 — Ceilings are a surface, not a number
+
+**What.** `Room.ceiling` holds a `CeilingSurface`: `flat`, `shed`, `gabled` (a ridge with
+two slopes) or `hipped`. Everything downstream — wall tops, the ceiling mesh, room volume,
+the review payload — asks it for `height(at:)` rather than reading a single number.
+
+**Why.** A great room with a twenty-foot cathedral ceiling is not describable by one height.
+Worse, the walls under it are not rectangles: a gable wall is a pentagon whose top rises to
+a peak. Treating ceiling height as a scalar would have produced walls clipped flat at either
+eight feet (leaving a hole up to the roof) or twenty (burying the eaves in solid wall), and a
+room volume out by a factor of two. RoomPlan itself reports a gable wall as one tall
+rectangle, so the slope has to be measured or entered; it cannot be recovered from the scan.
+
+**Alternatives.** Per-wall `heightAtStart`/`heightAtEnd` was simpler but cannot express a
+wall that crosses the ridge, and leaves neighbouring walls free to disagree about the same
+ceiling. A full triangulated ceiling mesh is more general but has nothing a laser can
+measure: there is no reading that pins down an arbitrary surface, whereas an eave height and
+a ridge height pin down all four cases here.
+
+**Known limit.** Given only an eave and a ridge reading, the solver has to guess between a
+gable and a hip: it picks a gable along the long axis when the room is more than 15% longer
+one way, and a hip otherwise. That is a default, not a measurement. The room editor should
+let the user set the shape and the ridge direction directly, and the review prompt asks for a
+reading at a third point when the ceiling is not flat.
+
+## D15 — Inside corners are mitred, not summed
+
+**What.** `InsideCornerOffsets` finds the inside corner by intersecting the two offset wall
+faces, rather than adding each wall's inward normal times half its thickness.
+
+**Why.** The two agree at exactly 90 degrees and nowhere else. The mitre distance at an
+interior angle θ is `halfThickness / sin(θ/2)`; the sum is only ever `halfThickness · √2`.
+At the 135-degree corner a 45-degree chamfered bay makes, the sum is out by more than half an
+inch per corner — a quarter of the whole ±1 inch budget, spent on arithmetic. The assessor's
+plan that prompted this has chamfers, insets and re-entrant corners throughout, and the error
+appeared on exactly those walls.
+
+**Alternatives.** Keeping the sum and widening the tolerance was rejected: the target is ±1
+inch and this was consuming a quarter of it before any real measurement error. Capping is
+retained for degeneracy only: a corner sharper than about 15 degrees would mitre absurdly far
+in, so the offset is capped at eight half-thicknesses.
+
+## D16 — The offsets and the geometry are solved to a fixed point together
+
+**What.** The position solve runs up to five times. After each pass the inside-corner offsets
+are recomputed from the geometry that pass produced, and the solve repeats until the offsets
+move less than 0.1 mm (usually two or three passes).
+
+**Why.** The mitre depends on the *angle between* the walls at a corner, and the solve
+changes those angles. Freezing the offsets at the scanned geometry — which is what the code
+did when corners were only ever square — left a bias of up to an inch, and on the irregular
+first floor the solve stopped converging at all, hitting the 60-iteration cap with a 1.6 inch
+worst residual. With the outer loop the same floor converges in 6 iterations at 0.017 inches.
+
+**Alternatives.** Differentiating the offsets inside the Jacobian would converge faster but
+means hand-deriving the mitre's derivative with respect to four node positions, which is a
+great deal of error-prone algebra for a loop that costs three extra solves of a problem that
+takes milliseconds.
+
+## D17 — Inward normals come from the outline, not the centroid
+
+**What.** Whether a wall's normal points into the room is decided by testing a probe point
+against the room's outline polygon, not by comparing against the room centroid.
+
+**Why.** In an L-shaped or U-shaped room the centroid can lie in the notch — outside the room
+entirely. Every wall on the far side of the L then gets an inverted normal, so its thickness
+is applied outwards and the inside dimensions are wrong by a full wall thickness, about 4½
+inches. This was the cause of a 4 inch worst residual and nine spurious conflicts on the
+first floor once the L-shaped great room was added to the fixture. The centroid test is kept
+only as a fallback for a room whose outline will not close.
+
+## D18 — Stairs and double-height spaces are modelled explicitly
+
+**What.** `Project.verticalConnections` holds `VerticalConnection` values linking a room on
+one level to a room on the level above, as a `stair`, `openToBelow` or `hatch`. Rooms carry
+`floorIsOpen` and `isOpenToBelow`, and a room with either gets no floor slab in the exports.
+
+**Why.** Without it a staircase is invisible: the upper level gets a floor slab straight
+across the stairwell, so the model shows no route between storeys and the floor plans show a
+solid floor where the stair is. The riser count also gives a free consistency check on the
+floor-to-floor height — `stairConsistencyWarnings()` catches a level whose elevation is
+wrong, which is otherwise very easy to miss and corrupts every height in the model.
+
+**Alternatives.** Inferring the connection from footprint overlap alone is what
+`FixtureBuilder.inferVerticalConnections` does for the fixture, and the app will offer it as
+a suggestion, but it cannot distinguish a stairwell from a cupboard that happens to sit above
+another cupboard, so the model stores the user's answer rather than re-guessing.
+
+## D19 — USDZ is written as USDA text in our own ZIP container
+
+**What.** `USDZExporter` emits USDA text and `ZipWriter.usdz` packs it with 64-byte aligned,
+stored (uncompressed) entries.
+
+**Why.** USDA is readable, so a wrong coordinate can be found by eye and asserted on in a
+unit test; a binary writer's output could not be. It also keeps the named groups —
+Structure, Floors, Ceilings, Furniture — under our control, which the brief requires, and
+makes the output byte-deterministic between runs. The same `ZipWriter` serves `.sh3d`.
+
+**Alternatives.** ModelIO would have to run on-device and gives no control over prim naming
+or grouping, and nothing about it is testable on macOS. glTF can be produced later by
+conversion from the USDZ.

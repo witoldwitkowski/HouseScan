@@ -9,14 +9,26 @@ struct FixtureTests {
         let project = FixtureBuilder.project(.truth)
         #expect(project.levels.count == 3)
         #expect(project.levels.map(\.name) == ["Basement", "First Floor", "Second Floor"])
-        #expect(project.allRooms.count == 7)
+        #expect(project.allRooms.count == 12)
 
         let first = project.levels[1]
-        #expect(first.rooms.map(\.name) == ["Living Room", "Kitchen", "Hallway", "Bathroom"])
+        #expect(first.rooms.map(\.name) == [
+            "Living Room", "Kitchen", "Hallway", "Bathroom",
+            "Great Room", "Sun Room", "Stairwell",
+        ])
         for room in project.allRooms {
-            #expect(room.walls.count == 4, "\(room.name) should have four walls")
-            #expect(!room.openings.isEmpty, "\(room.name) should have at least one opening")
+            #expect(room.walls.count >= 4, "\(room.name) should be a closed room")
+            // Every room but the open upper void has a way in.
+            if !room.isOpenToBelow {
+                #expect(!room.openings.isEmpty, "\(room.name) should have at least one opening")
+            }
         }
+
+        // The house is not a grid of boxes.
+        let greatRoom = project.allRooms.first { $0.name == "Great Room" }!
+        #expect(greatRoom.walls.count == 6, "the great room is L-shaped")
+        let sunRoom = project.allRooms.first { $0.name == "Sun Room" }!
+        #expect(sunRoom.walls.count == 5, "the sun room has a chamfered corner")
     }
 
     @Test("Every opening is attached to a wall of its own room")

@@ -112,6 +112,21 @@ public struct CorrectionSolver: Sendable {
         self.stepTolerance = stepTolerance
     }
 
+    /// How many times the inside-corner offsets are recomputed and the solve repeated.
+    static let maximumOffsetPasses = 5
+    /// When the offsets move less than this between passes, they have settled. A tenth of a
+    /// millimetre is far below what the measurements can resolve.
+    static let offsetTolerance = 1e-4
+
+    /// Current geometry of every wall, keyed by id.
+    static func geometryMap(_ rooms: [Room]) -> [WallID: WallGeometry] {
+        var map: [WallID: WallGeometry] = [:]
+        for room in rooms {
+            for wall in room.walls { map[wall.id] = wall.current }
+        }
+        return map
+    }
+
     // MARK: - Entry point
 
     /// Corrects every room on `level`, using the level's measurements and the project's links.
@@ -133,7 +148,7 @@ public struct CorrectionSolver: Sendable {
         // 2. Positions.
         let graph = CornerGraph(rooms: level.rooms.map { Self.roomUsingRawForPositions($0) })
         let insideOffsets = InsideCornerOffsets(graph: graph, rooms: level.rooms)
-        let constraints = buildConstraints(level: level, graph: graph, insideOffsets: insideOffsets, links: links)
+        var constraints = buildConstraints(level: level, graph: graph, insideOffsets: insideOffsets, links: links)
 
         guard !graph.nodes.isEmpty else {
             return (level, CorrectionReport(
@@ -143,8 +158,40 @@ public struct CorrectionSolver: Sendable {
             ))
         }
 
-        let solve = runGaussNewton(graph: graph, constraints: constraints)
-        notes.append("Solved \(graph.unknownCount) unknowns against \(constraints.count) constraints.")
+        // The inside-corner offsets depend on the angle between the walls at each corner,
+        // and the solve changes those angles. Solving once with the offsets frozen at the
+        // scanned geometry leaves a bias of up to an inch in rooms that are not
+        // rectangular. So the two are brought to a fixed point together: solve, recompute
+        // the offsets from the result, solve again. Two or three passes is normally enough,
+        // because the offsets move by far less than the geometry does.
+        var offsets = insideOffsets
+        var solve = runGaussNewton(graph: graph, constraints: constraints)
+        var offsetPasses = 1
+
+        if !graph.nodes.isEmpty {
+            for _ in 1..<Self.maximumOffsetPasses {
+                var trial = level
+                writeBack(state: solve.state, graph: graph, level: &trial)
+                let refreshed = InsideCornerOffsets(
+                    graph: graph, rooms: trial.rooms,
+                    geometry: Self.geometryMap(trial.rooms),
+                    nodePositions: Self.nodePositions(state: solve.state, graph: graph)
+                )
+                let change = refreshed.maximumChange(from: offsets)
+                offsets = refreshed
+                constraints = buildConstraints(
+                    level: level, graph: graph, insideOffsets: offsets, links: links
+                )
+                solve = runGaussNewton(graph: graph, constraints: constraints)
+                offsetPasses += 1
+                if change < Self.offsetTolerance { break }
+            }
+        }
+
+        notes.append("""
+        Solved \(graph.unknownCount) unknowns against \(constraints.count) constraints \
+        over \(offsetPasses) offset pass\(offsetPasses == 1 ? "" : "es").
+        """)
 
         // 3. Write corrected geometry back, keeping raw intact.
         let before = level.rooms
@@ -226,25 +273,98 @@ public struct CorrectionSolver: Sendable {
         return notes
     }
 
+    /// Applies ceiling readings, building a sloped ceiling when the readings describe one.
+    ///
+    /// A single reading sets a flat ceiling. A ridge reading alongside it means the ceiling
+    /// is not flat, and the room's existing shape decides which kind: a room with a clear
+    /// long axis gets a gable along that axis, which is what a cathedral ceiling almost
+    /// always is, and anything else gets a hip falling away from the centre.
     func applyCeilingHeights(to level: inout Level) -> [String] {
         var notes: [String] = []
+        let fmt = LengthFormatter.standard
+
         for ri in level.rooms.indices {
-            let heights = level.rooms[ri].measurements
-                .filter(\.isUsable)
-                .compactMap { m -> Double? in
-                    if case .ceilingHeight = m.target { return m.confirmedValue }
-                    return nil
-                }
-            guard !heights.isEmpty else { continue }
-            let mean = heights.reduce(0, +) / Double(heights.count)
+            let usable = level.rooms[ri].measurements.filter(\.isUsable)
+
+            let eaveReadings = usable.compactMap { m -> Double? in
+                if case .ceilingHeight = m.target { return m.confirmedValue }
+                return nil
+            }
+            let ridgeReadings = usable.compactMap { m -> Double? in
+                if case .ridgeHeight = m.target { return m.confirmedValue }
+                return nil
+            }
+            guard !eaveReadings.isEmpty || !ridgeReadings.isEmpty else { continue }
+
+            let room = level.rooms[ri]
+            let eave = eaveReadings.isEmpty
+                ? room.ceilingSurface.eaveHeight
+                : eaveReadings.reduce(0, +) / Double(eaveReadings.count)
+            let ridge = ridgeReadings.isEmpty
+                ? eave
+                : ridgeReadings.reduce(0, +) / Double(ridgeReadings.count)
+
+            if ridge - eave > 0.02 {
+                let surface = Self.slopedCeiling(for: room, eave: eave, ridge: ridge)
+                level.rooms[ri].ceiling = surface
+                notes.append("""
+                \(room.name): \(surface.describe(fmt)). \
+                The walls under it follow the slope.
+                """)
+            } else {
+                level.rooms[ri].ceiling = .flat(height: eave)
+                notes.append("\(room.name): ceiling height set to \(fmt.bothCompact(eave)).")
+            }
+
+            // Wall heights are set to the tallest point each wall reaches, so a gable wall
+            // is as tall as the ridge where it meets it.
+            let ceiling = level.rooms[ri].ceilingSurface
             for wi in level.rooms[ri].walls.indices {
                 var g = level.rooms[ri].walls[wi].corrected ?? level.rooms[ri].walls[wi].raw
-                g.height = mean
+                g.height = ceiling.profile(along: g.segment).map(\.height).max() ?? eave
                 level.rooms[ri].walls[wi].corrected = g
             }
-            notes.append("\(level.rooms[ri].name): ceiling height set to \(LengthFormatter.standard.bothCompact(mean)).")
         }
         return notes
+    }
+
+    /// Chooses the ceiling shape that fits the room, given an eave and a ridge height.
+    static func slopedCeiling(for room: Room, eave: Double, ridge: Double) -> CeilingSurface {
+        let outline = room.floorOutline
+        guard outline.count >= 3 else {
+            return .gabled(
+                ridgeHeight: ridge, eaveHeight: eave,
+                ridge: Segment2(a: .zero, b: Point2(1, 0)), halfSpan: 1
+            )
+        }
+        let centroid = Polygon2.centroid(outline)
+        let box = Polygon2.boundingBox(outline)
+        let width = box.max.x - box.min.x
+        let depth = box.max.y - box.min.y
+
+        // A room clearly longer one way carries its ridge along that axis, which is how a
+        // cathedral ceiling is framed.
+        let elongation = max(width, depth) / max(min(width, depth), 1e-6)
+        if elongation > 1.15 {
+            let alongX = width >= depth
+            let halfLength = (alongX ? width : depth) / 2
+            let ridgeLine = alongX
+                ? Segment2(a: Point2(centroid.x - halfLength, centroid.y),
+                           b: Point2(centroid.x + halfLength, centroid.y))
+                : Segment2(a: Point2(centroid.x, centroid.y - halfLength),
+                           b: Point2(centroid.x, centroid.y + halfLength))
+            let halfSpan = (alongX ? depth : width) / 2
+            return .gabled(
+                ridgeHeight: ridge, eaveHeight: eave,
+                ridge: ridgeLine, halfSpan: max(halfSpan, 1e-3)
+            )
+        }
+
+        // A roughly square room gets a hip falling away from the middle on every side.
+        return .hipped(
+            ridgeHeight: ridge, eaveHeight: eave,
+            flatInset: max(min(width, depth) / 6, 1e-3), centre: centroid
+        )
     }
 
     func applyOpeningDimensions(to level: inout Level) -> [String] {
@@ -333,7 +453,8 @@ public struct CorrectionSolver: Sendable {
                         sigma: weights.laserSigma,
                         measurementID: m.id, roomID: room.id, wallID: nil
                     ))
-                case .ceilingHeight, .wallThickness, .openingDimension:
+                case .ceilingHeight, .ridgeHeight, .ceilingHeightAt,
+                     .wallThickness, .openingDimension:
                     continue // handled as scalars before the position solve
                 }
             }
@@ -589,6 +710,17 @@ public struct CorrectionSolver: Sendable {
 
     // MARK: - Write back
 
+    /// Node positions as the state vector now has them, keyed by node index.
+    static func nodePositions(state: [Double], graph: CornerGraph) -> [Int: Point2] {
+        var positions: [Int: Point2] = [:]
+        for node in graph.nodes {
+            let i = node.index * 2
+            guard i + 1 < state.count else { continue }
+            positions[node.index] = Point2(state[i], state[i + 1])
+        }
+        return positions
+    }
+
     func writeBack(state: [Double], graph: CornerGraph, level: inout Level) {
         for ri in level.rooms.indices {
             for wi in level.rooms[ri].walls.indices {
@@ -739,7 +871,8 @@ public struct CorrectionSolver: Sendable {
             var groups: [String: [Measurement]] = [:]
             for m in room.measurements where m.isUsable {
                 switch m.target {
-                case .ceilingHeight, .wallThickness, .openingDimension:
+                case .ceilingHeight, .ridgeHeight, .ceilingHeightAt,
+                     .wallThickness, .openingDimension:
                     groups[Self.scalarKey(m.target), default: []].append(m)
                 default: break
                 }
@@ -770,6 +903,8 @@ public struct CorrectionSolver: Sendable {
     static func scalarKey(_ target: MeasurementTarget) -> String {
         switch target {
         case .ceilingHeight(let r): "ceiling/\(r)"
+        case .ridgeHeight(let r): "ridge/\(r)"
+        case .ceilingHeightAt(let r, let f): "ceilingAt/\(r)/\(f)"
         case .wallThickness(let w, _): "thickness/\(w)"
         case .openingDimension(let o, let d): "opening/\(o)/\(d.rawValue)"
         default: "other"
