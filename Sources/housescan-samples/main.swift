@@ -19,6 +19,9 @@ struct Tool {
             let dir = URL(fileURLWithPath: args.count > 1 ? args[1] : "samples")
             try SampleGenerator.run(outputDirectory: dir)
 
+        case "accuracy":
+            AccuracyDiagnostics.run()
+
         case "laser-fixtures":
             let dir = URL(fileURLWithPath: args.count > 1 ? args[1] : "test-assets/laser")
             renderLaserFixtures(into: dir)
@@ -43,6 +46,7 @@ struct Tool {
               laser-fixtures <dir>           render synthetic laser-meter screens
               vision-ocr <imageDir> <outDir> measure on-device recognition on those screens
               review-request <room> <file>   write the review request for a fixture room
+              accuracy                       per-wall error budget for the fixture house
             """)
         }
     }

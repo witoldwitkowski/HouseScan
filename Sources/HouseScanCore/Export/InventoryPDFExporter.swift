@@ -31,7 +31,10 @@ public struct InventoryPDFExporter: Sendable {
     }
 
     /// Lays the report out across as many pages as it needs.
-    public func pdf(for project: Project, reports: [CorrectionReport] = []) -> Data {
+    public func pdf(
+        for project: Project, reports: [CorrectionReport] = [],
+        construction: ConstructionErrorModel = .typical
+    ) -> Data {
         let accuracyByWall = Dictionary(
             reports.flatMap(\.accuracy).map { ($0.wallID, $0) }, uniquingKeysWith: { a, _ in a }
         )
@@ -278,13 +281,31 @@ public struct InventoryPDFExporter: Sendable {
         layout.gap(6)
         layout.label("What \"known to\" means")
         layout.body("""
-        Two separate things limit a dimension, and they are added together rather than \
-        confused. The first is measurement: how well the readings and the scan pin the wall \
-        down, which more or better readings improve. The second is the building: a stud wall \
-        bows perhaps a quarter of an inch over sixteen feet, leans a little off plumb, and \
-        varies in thickness, so a reading at the skirting and one at head height are \
-        measuring genuinely different distances. No amount of measuring removes that, and a \
-        wall marked "limited by construction" is already as well known as it can be.
+        Three separate things limit a dimension. They are kept apart rather than confused, \
+        because only two of them can be improved and the advice differs completely.
+        """)
+        layout.gap(3)
+        layout.body("""
+        The phone's LiDAR measures by timing a pulse of light, so its error grows with \
+        distance and with how obliquely the beam strikes a surface. Worse, it does not \
+        measure corners at all: it fits planes and intersects them, and an intersection is \
+        less certain than either plane — badly so where walls meet at anything other than a \
+        right angle. This is why the chamfered and inset rooms here carry wider figures, and \
+        why the scan alone cannot reach an inch.
+        """)
+        layout.gap(3)
+        layout.body("""
+        The laser meter is about ten times better and barely cares about distance, which is \
+        why it is worth carrying. Its real limit is aiming: a beam a couple of degrees off \
+        square measures the hypotenuse and reads long, never short, by a few millimetres at \
+        room distances. That is a bias, so taking the reading again does not average it out.
+        """)
+        layout.gap(3)
+        layout.body("""
+        The building is the floor under both. A stud wall bows about a quarter of an inch \
+        over ten feet, leans off plumb, and varies in thickness. No instrument reduces any \
+        of this. A wall marked "limited by construction" is already as well known as it can \
+        be, and measuring it again is wasted effort.
         """)
         layout.gap(4)
         layout.body("""
@@ -293,6 +314,14 @@ public struct InventoryPDFExporter: Sendable {
         here as the distance between the wall faces near where the reading was taken, give or \
         take the stated amount — not as a guarantee that the wall is that distance away \
         everywhere along its length. This is not a surveyed drawing.
+        """)
+        layout.gap(4)
+        let limit = construction.longestWallMeeting(Length.fromInches(1))
+        layout.body("""
+        One consequence is worth stating plainly: on a wall longer than about \
+        \(fmt.feetInches(limit)), bow alone passes an inch, so no number of readings will \
+        pin its length to an inch as a single figure. Walls that long are listed above with \
+        their real tolerance rather than a flattering one.
         """)
 
         return PDFWriter(title: "\(project.name) — room inventory").data(pages: layout.finish())

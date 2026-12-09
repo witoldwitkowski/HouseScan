@@ -31,6 +31,9 @@ public struct SolverWeights: Sendable {
     /// A quarter of an inch is ordinary for competent stud-and-plasterboard work. Raise it
     /// for an old house with lath and plaster, lower it for new concrete.
     public var constructionSigma: Double
+    /// The building model these weights came from, carried through so the reporting and the
+    /// adjustment cannot end up describing different houses.
+    public var constructionModel: ConstructionErrorModel
     /// Corners within this angle of 90° are nudged square.
     public var squarenessThreshold: Double
     /// Walls within this angle of parallel are nudged parallel.
@@ -44,6 +47,7 @@ public struct SolverWeights: Sendable {
         parallelSigma: Double = 0.25,
         sharedWallSigma: Double = 0.01,
         constructionSigma: Double = 0.006, // about a quarter of an inch
+        constructionModel: ConstructionErrorModel = .typical,
         squarenessThreshold: Double = Angle.radians(12),
         parallelThreshold: Double = Angle.radians(8)
     ) {
@@ -54,6 +58,7 @@ public struct SolverWeights: Sendable {
         self.parallelSigma = parallelSigma
         self.sharedWallSigma = sharedWallSigma
         self.constructionSigma = constructionSigma
+        self.constructionModel = constructionModel
         self.squarenessThreshold = squarenessThreshold
         self.parallelThreshold = parallelThreshold
     }
@@ -157,10 +162,13 @@ public struct WallAccuracy: Sendable, Identifiable {
     public var constructionSigma: Double
     /// Whether any laser reading bears on this wall.
     public var hasLaserReading: Bool
+    /// The four sources broken out: phone scan, laser, building, and what the fit leaves.
+    public var budget: ErrorBudget
 
     public init(
         wallID: WallID, roomID: RoomID, wallLabel: String, roomName: String,
-        length: Double, fitSigma: Double, constructionSigma: Double, hasLaserReading: Bool
+        length: Double, fitSigma: Double, constructionSigma: Double, hasLaserReading: Bool,
+        budget: ErrorBudget = ErrorBudget()
     ) {
         self.wallID = wallID
         self.roomID = roomID
@@ -170,22 +178,35 @@ public struct WallAccuracy: Sendable, Identifiable {
         self.fitSigma = fitSigma
         self.constructionSigma = constructionSigma
         self.hasLaserReading = hasLaserReading
+        self.budget = budget.total > 0
+            ? budget
+            : ErrorBudget(construction: constructionSigma, fit: fitSigma)
     }
 
-    /// The two added in quadrature: they are independent.
-    public var totalSigma: Double {
-        (fitSigma * fitSigma + constructionSigma * constructionSigma).squareRoot()
-    }
+    /// Every source added in quadrature: they are independent.
+    public var totalSigma: Double { budget.total }
 
     /// Half-width of the 95% interval, which is what "plus or minus" should mean.
     public var confidenceInterval95: Double { 1.96 * totalSigma }
 
     /// Which source of doubt dominates — and so what, if anything, would help.
     public var limitedBy: AccuracyLimit {
-        if fitSigma > constructionSigma * 1.5 { return .measurement }
-        if constructionSigma > fitSigma * 1.5 { return .construction }
-        return .both
+        switch budget.dominant {
+        case .construction:
+            // Only call it construction-limited if it clearly is; a near-tie helps nobody.
+            let measurement = (budget.lidar * budget.lidar + budget.laser * budget.laser
+                               + budget.fit * budget.fit).squareRoot()
+            return budget.construction > measurement * 1.5 ? .construction : .both
+        case .lidar, .laser, .fit:
+            return budget.construction > 0
+                && budget.construction * 1.5 > (budget.total * budget.total
+                    - budget.construction * budget.construction).squareRoot()
+                ? .both : .measurement
+        }
     }
+
+    /// What, if anything, would improve this wall.
+    public var advice: String { budget.dominant.advice }
 
     public enum AccuracyLimit: String, Sendable {
         /// More or better readings would tighten this.
@@ -747,6 +768,7 @@ public struct CorrectionSolver: Sendable {
     func wallAccuracies(
         level: Level, graph: CornerGraph, constraints: [Constraint], state: [Double]
     ) -> [WallAccuracy] {
+        let analysis = MeasurementErrorAnalysis(construction: weights.constructionModel)
         let covariance = LinearAlgebra.invertSPD(normalMatrix(constraints: constraints, state: state))
         let inside = InsideDimensions(level: level)
         var out: [WallAccuracy] = []
@@ -784,13 +806,22 @@ public struct CorrectionSolver: Sendable {
                     }
                 }
 
+                let measured = measuredWalls.contains(wall.id)
+                let budget = analysis.budget(
+                    wallLength: length,
+                    wallHeight: wall.current.height,
+                    hasLaserReading: measured,
+                    captureConfidence: wall.captureConfidence,
+                    fitSigma: fitSigma
+                )
                 out.append(WallAccuracy(
                     wallID: wall.id, roomID: room.id,
                     wallLabel: wall.label, roomName: room.name,
                     length: length,
                     fitSigma: fitSigma,
-                    constructionSigma: weights.constructionSigma,
-                    hasLaserReading: measuredWalls.contains(wall.id)
+                    constructionSigma: budget.construction,
+                    hasLaserReading: measured,
+                    budget: budget
                 ))
             }
         }

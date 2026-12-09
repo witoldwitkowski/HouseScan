@@ -32,14 +32,16 @@ struct AccuracyTests {
         for wall in accuracy {
             #expect(wall.fitSigma > 0, "\(wall.roomName) \(wall.wallLabel) has no fit sigma")
             #expect(wall.constructionSigma > 0)
-            // Added in quadrature: independent causes.
-            let expected = (wall.fitSigma * wall.fitSigma
-                            + wall.constructionSigma * wall.constructionSigma).squareRoot()
+            // All four sources, added in quadrature: independent causes.
+            let b = wall.budget
+            let expected = (b.lidar * b.lidar + b.laser * b.laser
+                            + b.construction * b.construction + b.fit * b.fit).squareRoot()
             #expect(abs(wall.totalSigma - expected) < 1e-12)
             #expect(abs(wall.confidenceInterval95 - 1.96 * wall.totalSigma) < 1e-12)
-            // The total is never smaller than either part alone.
-            #expect(wall.totalSigma >= wall.fitSigma)
-            #expect(wall.totalSigma >= wall.constructionSigma)
+            // The phone and the building are always present; the meter only where used.
+            #expect(b.lidar > 0, "the scan oriented every wall, even the measured ones")
+            #expect(b.construction > 0, "no wall is perfectly built")
+            #expect(wall.totalSigma >= b.construction)
         }
     }
 
@@ -49,16 +51,73 @@ struct AccuracyTests {
         let accuracy = reports.flatMap(\.accuracy)
         // The fixture measures every wall, so the readings are no longer what limits it.
         #expect(accuracy.allSatisfy { $0.hasLaserReading })
-        #expect(accuracy.allSatisfy { $0.limitedBy == .construction })
-        // Which means more readings would not help, and the report should say so.
-        #expect(accuracy[0].limitedBy.advice.contains("will not help"))
+        #expect(accuracy.allSatisfy { $0.limitedBy != .measurement },
+                "with every wall measured, no wall should be waiting on a reading")
+        let constructionLimited = accuracy.filter { $0.limitedBy == .construction }
+        #expect(constructionLimited.count > accuracy.count / 2,
+                "and most should be squarely limited by the building")
+        #expect(constructionLimited[0].limitedBy.advice.contains("will not help"))
 
-        // And it is inside the one-inch target with room to spare.
-        for report in reports {
-            #expect(report.meetsAccuracyTarget)
-            #expect(report.worstConfidenceInterval95! < Length.fromInches(1))
-            #expect(report.wallsOutsideTarget.isEmpty)
+        // The building's contribution outweighs every instrument on every wall.
+        for wall in accuracy {
+            let instruments = (wall.budget.lidar * wall.budget.lidar
+                               + wall.budget.laser * wall.budget.laser
+                               + wall.budget.fit * wall.budget.fit).squareRoot()
+            #expect(wall.budget.construction > instruments,
+                    "\(wall.roomName) \(wall.wallLabel): the house should be the limit here")
         }
+    }
+
+    @Test("A wall long enough to bow past an inch is reported as such, not hidden")
+    func longWallsCannotMeetAnInchAndSayItPlainly() {
+        // The uncomfortable consequence of modelling bow honestly. At the common trade
+        // tolerance of a quarter inch in ten feet, a twenty-seven-foot wall bows about
+        // two-thirds of an inch all by itself, so no instrument can pin its length to an
+        // inch as a single number. The app must say this rather than quietly rounding it
+        // away or blaming the measurements.
+        let (_, reports) = solved()
+        let accuracy = reports.flatMap(\.accuracy)
+
+        let outside = accuracy.filter { $0.confidenceInterval95 > Length.fromInches(1) }
+        #expect(!outside.isEmpty, "a house with 27-foot walls should have some")
+        #expect(outside.allSatisfy { $0.limitedBy == .construction },
+                "and every one should be blamed on the building, not on the user")
+        #expect(outside.allSatisfy { $0.length > Length.fromFeet(20) },
+                "only genuinely long walls, not short ones")
+
+        // The shortest wall outside the target tells us where the honest limit sits, and
+        // the model should be able to state that limit directly.
+        let limit = ConstructionErrorModel.typical.longestWallMeeting(Length.fromInches(1))
+        #expect(limit > Length.fromFeet(18) && limit < Length.fromFeet(23),
+                "about twenty feet for an ordinary house, got \(limit) m")
+        #expect(accuracy.filter { $0.length < limit * 0.9 }
+            .allSatisfy { $0.confidenceInterval95 <= Length.fromInches(1) },
+                "everything comfortably inside that limit must meet the target")
+
+        // A better-built house moves the limit out; a worse one pulls it in.
+        #expect(ConstructionErrorModel.newConstruction.longestWallMeeting(Length.fromInches(1))
+                > limit)
+        #expect(ConstructionErrorModel.poor.longestWallMeeting(Length.fromInches(1)) < limit)
+    }
+
+    @Test("Lean is reported separately from the tolerance, not folded into it")
+    func plumbIsItsOwnStatement() {
+        // A reading pins a dimension at the height it was taken. How much the dimension
+        // changes between floor and ceiling is a different question, and a cathedral room
+        // is where the difference bites: it can be known to a quarter inch at waist height
+        // and still be an inch wider at the ridge.
+        let model = ConstructionErrorModel.typical
+        let normal = model.plumbRange(wallHeight: Length.fromFeet(8))
+        let cathedral = model.plumbRange(wallHeight: Length.fromFeet(20))
+
+        #expect(cathedral > normal * 2)
+        #expect(cathedral > Length.fromInches(1), "a 20-foot wall can lean more than an inch")
+
+        // But the in-plane tolerance barely moves, because the reading fixes the height.
+        let shortRoom = model.sigma(wallLength: 5, wallHeight: Length.fromFeet(8))
+        let tallRoom = model.sigma(wallLength: 5, wallHeight: Length.fromFeet(20))
+        #expect(abs(tallRoom - shortRoom) < Length.fromInches(0.05),
+                "height should not inflate the horizontal tolerance once a reading fixes it")
     }
 
     @Test("Removing readings widens exactly the walls that lost them")
@@ -109,7 +168,8 @@ struct AccuracyTests {
         #expect(!shared.hasLaserReading)
         #expect(shared.fitSigma < far.fitSigma / 3,
                 "a shared wall should inherit certainty from the measured room next door")
-        #expect(shared.limitedBy == .construction)
+        #expect(shared.limitedBy != .measurement,
+                "it should not be sent back for a reading it does not need")
     }
 
     @Test("The accuracy claim and the goodness of fit are different questions")
@@ -209,8 +269,9 @@ struct AccuracyTests {
     @Test("A looser building tolerance widens everything and forgives more")
     func toleranceIsConfigurable() {
         // An old house with lath and plaster moves more than new work.
-        let old = SolverWeights(constructionSigma: Length.fromInches(0.75))
-        let new = SolverWeights(constructionSigma: Length.fromInches(0.1))
+        // The real knob is the building model, which the app exposes as a preset.
+        let old = MeasurementErrorAnalysis(construction: .poor).solverWeights()
+        let new = MeasurementErrorAnalysis(construction: .newConstruction).solverWeights()
 
         var level = FixtureBuilder.project(.captured).levels[1]
         level = FixtureMeasurements.addMeasurements(

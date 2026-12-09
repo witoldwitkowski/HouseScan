@@ -429,3 +429,56 @@ bow properly would need readings at several points along a wall and a curved wal
 **Alternatives.** Widening `laserSigma` to swallow construction error was rejected: it would
 have produced the same total tolerance while making the solver trust good readings less, and
 it would still have had nothing to say about which walls are worth re-measuring.
+
+## D25 — Three error sources, modelled separately and from physics
+
+**What.** `LiDARErrorModel`, `LaserErrorModel` and `ConstructionErrorModel`, composed by
+`MeasurementErrorAnalysis` into an `ErrorBudget` of four terms (the three instruments plus
+what the fit leaves). Every wall carries one.
+
+**Why each is its own model rather than a constant.**
+
+*LiDAR.* Time-of-flight error is not one number. It grows with range — roughly a centimetre
+at a metre, two to three at five, which fits a constant plus a range-squared term — and with
+obliquity as `1/cos θ`, because a glancing beam averages its return over a larger patch.
+RoomPlan then fits a plane to thousands of samples, which removes most of the random part
+but none of the bias. **And it does not measure corners at all**: it intersects two fitted
+planes, and the intersection is worse than either input by `√2/sin θ`. That single fact
+explains why RoomPlan's published *dimension* errors are centimetres while its *plane* errors
+are millimetres, and why a 45° chamfer is the hardest thing in a house to scan. Modelling
+only the plane error would have flattered the scan by a factor of two and understated exactly
+the irregular rooms this house is full of. Finally ARKit's origin drifts as you walk, as a
+random walk, so two rooms ten metres apart are placed relative to one another far less well
+than either is known internally.
+
+*Laser.* The published ±1.5 mm is the easy part and barely moves with range. What actually
+limits a reading is aiming: a beam off-square measures the hypotenuse and reads **long, never
+short**, by `d(1/cos α − 1)` — about 2.5 mm at four metres and two degrees. Because it is
+one-sided it is a bias, and repeating the reading does not average it away, so it is folded
+in separately rather than treated as noise.
+
+*Construction.* Rates, not constants, because trade tolerances are quoted per unit length: a
+quarter inch in ten feet for flatness, which is 1/480. Four presets from new construction to
+poor, exposed as a user setting, because the right figure for a 1950s lath-and-plaster house
+is not the right figure for last year's extension.
+
+**The decomposition, and why the instruments do not simply add.** The solve's covariance is
+the authoritative statement of measurement uncertainty: it already knows that a wall with no
+reading of its own is well determined when the room on the other side of it was measured. So
+the instrument terms *apportion* the fit sigma between scan and meter rather than adding to
+it; only construction is added on top, because the covariance knows nothing about whether a
+wall is straight. An earlier version added them, which wrongly told the user to re-measure a
+shared wall the solve had already pinned down.
+
+**Lean is reported separately from the tolerance.** A reading fixes a dimension at the height
+it was taken, so the full floor-to-ceiling lean does not belong in that dimension's tolerance.
+It is reported as its own figure, which matters most in the cathedral rooms: a six-metre wall
+can be known to a quarter inch at waist height and still be an inch wider at the ridge.
+Folding the two together would be pessimistic at the bottom and wrong at the top.
+
+**The uncomfortable consequence, kept rather than hidden.** With bow modelled as a rate, a
+wall longer than about twenty feet cannot be known to ±1″ as a single number in an ordinary
+house, because it bows more than that. Four walls in the fixture are in that position. They
+are reported with their real tolerance and attributed to the building, and the report states
+the limit explicitly. The alternative — a flat construction sigma that let every wall pass —
+would have been a more comfortable number and a false one.

@@ -4,7 +4,7 @@
 << /Type /Catalog /Pages 2 0 R >>
 endobj
 2 0 obj
-<< /Type /Pages /Kids [6 0 R 8 0 R 10 0 R 12 0 R 14 0 R 16 0 R 18 0 R 20 0 R] /Count 8 >>
+<< /Type /Pages /Kids [6 0 R 8 0 R 10 0 R 12 0 R 14 0 R 16 0 R 18 0 R 20 0 R 22 0 R] /Count 9 >>
 endobj
 3 0 obj
 << /Title (Test House - room inventory) /Producer (HouseScan) /Creator (HouseScan) >>
@@ -19,7 +19,7 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 7 0 R >>
 endobj
 7 0 obj
-<< /Length 1694 >>
+<< /Length 1823 >>
 stream
 1 1 1 rg
 0 0 m
@@ -118,23 +118,29 @@ BT
 1 0 0 1 54 599 Tm
 (Readings agree with the model to within 0" / 0 mm.) Tj
 ET
-0.400 0.400 0.400 rg
+0.541 0.110 0.110 rg
 BT
 /F1 9.500 Tf
 1 0 0 1 54 585.500 Tm
-(Every dimension is known to within \261 1/2" / 13 mm \(95% confidence\), inside the one-inch target.) Tj
+(Every dimension is known to within \2611  3/8" / 35 mm \(95% confidence\).) Tj
 ET
 0.400 0.400 0.400 rg
 BT
 /F1 9.500 Tf
 1 0 0 1 54 572 Tm
-(53 of 53 walls are limited by how straight the wall itself is rather than by the measurements: more readings on) Tj
+(45 of 53 walls are limited by how straight the wall itself is rather than by the measurements: more readings on) Tj
 ET
 0.400 0.400 0.400 rg
 BT
 /F1 9.500 Tf
 1 0 0 1 54 558.500 Tm
 (those would not improve them.) Tj
+ET
+0.541 0.110 0.110 rg
+BT
+/F1 9.500 Tf
+1 0 0 1 54 542 Tm
+(4 walls are not yet known to within an inch. They need another reading - listed at the end.) Tj
 ET
 
 endstream
@@ -143,7 +149,7 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 9 0 R >>
 endobj
 9 0 obj
-<< /Length 4136 >>
+<< /Length 4140 >>
 stream
 1 1 1 rg
 0 0 m
@@ -266,7 +272,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 611.500 Tm
-(\261 1/2") Tj
+(\2611  3/8") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -296,7 +302,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 598 Tm
-(\261 1/2") Tj
+(\261 7/8") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -326,7 +332,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 584.500 Tm
-(\261 1/2") Tj
+(\2611  3/8") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -356,7 +362,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 571 Tm
-(\261 1/2") Tj
+(\261 7/8") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -476,7 +482,7 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 11 0 R >>
 endobj
 11 0 obj
-<< /Length 9853 >>
+<< /Length 9850 >>
 stream
 1 1 1 rg
 0 0 m
@@ -916,7 +922,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 343 Tm
-(\261 1/2") Tj
+(\261 7/8") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -1036,7 +1042,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 289 Tm
-(\261 1/2") Tj
+(\2611") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -1066,7 +1072,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 275.500 Tm
-(\261 1/2") Tj
+(\261 5/8") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -1234,7 +1240,7 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 13 0 R >>
 endobj
 13 0 obj
-<< /Length 11591 >>
+<< /Length 11595 >>
 stream
 1 1 1 rg
 0 0 m
@@ -1339,7 +1345,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 649 Tm
-(\261 1/2") Tj
+(\261 3/8") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -1369,7 +1375,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 635.500 Tm
-(\261 1/2") Tj
+(\2611  3/8") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -1399,7 +1405,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 622 Tm
-(\261 1/2") Tj
+(\261 3/8") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -1429,7 +1435,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 608.500 Tm
-(\261 1/2") Tj
+(\2611  3/8") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -1668,7 +1674,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 422 Tm
-(\261 1/2") Tj
+(\261 5/8") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -1698,7 +1704,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 408.500 Tm
-(\261 1/2") Tj
+(\261 5/8") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -1728,7 +1734,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 395 Tm
-(\261 1/2") Tj
+(\261 3/4") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -1758,7 +1764,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 381.500 Tm
-(\261 1/2") Tj
+(\261 5/8") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -2003,7 +2009,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 140 Tm
-(\261 1/2") Tj
+(\261 7/8") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -2033,7 +2039,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 126.500 Tm
-(\261 1/2") Tj
+(\261 5/8") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -2063,7 +2069,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 113 Tm
-(\261 1/2") Tj
+(\261 3/4") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -2093,7 +2099,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 99.500 Tm
-(\261 1/2") Tj
+(\261 5/8") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -2372,7 +2378,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 537.500 Tm
-(\261 1/2") Tj
+(\261 3/8") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -2432,7 +2438,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 510.500 Tm
-(\261 1/2") Tj
+(\261 3/8") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -2653,7 +2659,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 309.500 Tm
-(\261 1/2") Tj
+(\261 3/8") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -2773,7 +2779,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 255.500 Tm
-(\261 1/2") Tj
+(\261 3/8") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -2899,7 +2905,7 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 17 0 R >>
 endobj
 17 0 obj
-<< /Length 11536 >>
+<< /Length 11533 >>
 stream
 1 1 1 rg
 0 0 m
@@ -3046,7 +3052,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 584.500 Tm
-(\261 1/2") Tj
+(\261 7/8") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -3076,7 +3082,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 571 Tm
-(\261 1/2") Tj
+(\261 5/8") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -3166,7 +3172,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 530.500 Tm
-(\261 1/2") Tj
+(\2611") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -3196,7 +3202,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 517 Tm
-(\261 1/2") Tj
+(\261 5/8") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -3312,7 +3318,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 408 Tm
-(\261 1/2") Tj
+(\261 5/8") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -3342,7 +3348,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 394.500 Tm
-(\261 1/2") Tj
+(\261 3/4") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -3372,7 +3378,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 381 Tm
-(\261 1/2") Tj
+(\261 5/8") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -3402,7 +3408,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 367.500 Tm
-(\261 1/2") Tj
+(\261 3/4") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -3611,7 +3617,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 166.500 Tm
-(\261 1/2") Tj
+(\261 3/4") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -3641,7 +3647,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 153 Tm
-(\261 1/2") Tj
+(\261 3/4") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -3671,7 +3677,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 139.500 Tm
-(\261 1/2") Tj
+(\261 3/4") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -3701,7 +3707,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 126 Tm
-(\261 1/2") Tj
+(\261 3/4") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -3962,7 +3968,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 581 Tm
-(\261 1/2") Tj
+(\261 3/8") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -4022,7 +4028,7 @@ ET
 BT
 /F1 9 Tf
 1 0 0 1 312 554 Tm
-(\261 1/2") Tj
+(\261 3/8") Tj
 ET
 0.400 0.400 0.400 rg
 BT
@@ -4130,7 +4136,170 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 21 0 R >>
 endobj
 21 0 obj
-<< /Length 3073 >>
+<< /Length 2039 >>
+stream
+1 1 1 rg
+0 0 m
+612 0 l
+612 792 l
+0 792 l
+h
+f
+0.102 0.102 0.102 rg
+BT
+/F2 13 Tf
+1 0 0 1 54 725 Tm
+(Walls that need another reading) Tj
+ET
+0.400 0.400 0.400 rg
+BT
+/F1 9.500 Tf
+1 0 0 1 54 711.500 Tm
+(These are not yet known to within an inch. For each one the limit is the measurement rather than the building, so a) Tj
+ET
+0.400 0.400 0.400 rg
+BT
+/F1 9.500 Tf
+1 0 0 1 54 698 Tm
+(laser reading would fix it.) Tj
+ET
+0.800 0.800 0.800 RG
+0.500 w
+[] 0 d
+54 691 m
+558 691 l
+S
+0.400 0.400 0.400 rg
+BT
+/F2 8.500 Tf
+1 0 0 1 54 676.500 Tm
+(Wall) Tj
+ET
+BT
+/F2 8.500 Tf
+1 0 0 1 244 676.500 Tm
+(Length) Tj
+ET
+BT
+/F2 8.500 Tf
+1 0 0 1 384 676.500 Tm
+(Known to) Tj
+ET
+BT
+/F2 8.500 Tf
+1 0 0 1 474 676.500 Tm
+(Limited by) Tj
+ET
+0.800 0.800 0.800 RG
+0.500 w
+[] 0 d
+54 670.500 m
+558 670.500 l
+S
+0.102 0.102 0.102 rg
+BT
+/F1 9 Tf
+1 0 0 1 54 656 Tm
+(Hallway - North wall) Tj
+ET
+0.400 0.400 0.400 rg
+BT
+/F1 9 Tf
+1 0 0 1 244 656 Tm
+(8.386 m \(27' 6 1/8"\)) Tj
+ET
+0.400 0.400 0.400 rg
+BT
+/F1 9 Tf
+1 0 0 1 384 656 Tm
+(\2611  3/8") Tj
+ET
+0.400 0.400 0.400 rg
+BT
+/F1 9 Tf
+1 0 0 1 474 656 Tm
+(construction) Tj
+ET
+0.102 0.102 0.102 rg
+BT
+/F1 9 Tf
+1 0 0 1 54 642.500 Tm
+(Hallway - South wall) Tj
+ET
+0.400 0.400 0.400 rg
+BT
+/F1 9 Tf
+1 0 0 1 244 642.500 Tm
+(8.386 m \(27' 6 1/8"\)) Tj
+ET
+0.400 0.400 0.400 rg
+BT
+/F1 9 Tf
+1 0 0 1 384 642.500 Tm
+(\2611  3/8") Tj
+ET
+0.400 0.400 0.400 rg
+BT
+/F1 9 Tf
+1 0 0 1 474 642.500 Tm
+(construction) Tj
+ET
+0.102 0.102 0.102 rg
+BT
+/F1 9 Tf
+1 0 0 1 54 629 Tm
+(Basement - South wall) Tj
+ET
+0.400 0.400 0.400 rg
+BT
+/F1 9 Tf
+1 0 0 1 244 629 Tm
+(8.246 m \(27' 0 5/8"\)) Tj
+ET
+0.400 0.400 0.400 rg
+BT
+/F1 9 Tf
+1 0 0 1 384 629 Tm
+(\2611  3/8") Tj
+ET
+0.400 0.400 0.400 rg
+BT
+/F1 9 Tf
+1 0 0 1 474 629 Tm
+(construction) Tj
+ET
+0.102 0.102 0.102 rg
+BT
+/F1 9 Tf
+1 0 0 1 54 615.500 Tm
+(Basement - North wall) Tj
+ET
+0.400 0.400 0.400 rg
+BT
+/F1 9 Tf
+1 0 0 1 244 615.500 Tm
+(8.246 m \(27' 0 5/8"\)) Tj
+ET
+0.400 0.400 0.400 rg
+BT
+/F1 9 Tf
+1 0 0 1 384 615.500 Tm
+(\2611  3/8") Tj
+ET
+0.400 0.400 0.400 rg
+BT
+/F1 9 Tf
+1 0 0 1 474 615.500 Tm
+(construction) Tj
+ET
+
+endstream
+endobj
+22 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 23 0 R >>
+endobj
+23 0 obj
+<< /Length 4600 >>
 stream
 1 1 1 rg
 0 0 m
@@ -4209,91 +4378,147 @@ ET
 BT
 /F1 9.500 Tf
 1 0 0 1 54 570 Tm
-(Two separate things limit a dimension, and they are added together rather than confused. The first is) Tj
+(Three separate things limit a dimension. They are kept apart rather than confused, because only two of them can be) Tj
 ET
 0.102 0.102 0.102 rg
 BT
 /F1 9.500 Tf
 1 0 0 1 54 556.500 Tm
-(measurement: how well the readings and the scan pin the wall down, which more or better readings improve. The) Tj
+(improved and the advice differs completely.) Tj
 ET
 0.102 0.102 0.102 rg
 BT
 /F1 9.500 Tf
-1 0 0 1 54 543 Tm
-(second is the building: a stud wall bows perhaps a quarter of an inch over sixteen feet, leans a little off plumb, and) Tj
+1 0 0 1 54 540 Tm
+(The phone's LiDAR measures by timing a pulse of light, so its error grows with distance and with how obliquely the) Tj
 ET
 0.102 0.102 0.102 rg
 BT
 /F1 9.500 Tf
-1 0 0 1 54 529.500 Tm
-(varies in thickness, so a reading at the skirting and one at head height are measuring genuinely different distances.) Tj
+1 0 0 1 54 526.500 Tm
+(beam strikes a surface. Worse, it does not measure corners at all: it fits planes and intersects them, and an) Tj
 ET
 0.102 0.102 0.102 rg
 BT
 /F1 9.500 Tf
-1 0 0 1 54 516 Tm
-(No amount of measuring removes that, and a wall marked "limited by construction" is already as well known as it) Tj
+1 0 0 1 54 513 Tm
+(intersection is less certain than either plane - badly so where walls meet at anything other than a right angle. This) Tj
 ET
 0.102 0.102 0.102 rg
 BT
 /F1 9.500 Tf
-1 0 0 1 54 502.500 Tm
-(can be.) Tj
+1 0 0 1 54 499.500 Tm
+(is why the chamfered and inset rooms here carry wider figures, and why the scan alone cannot reach an inch.) Tj
 ET
 0.102 0.102 0.102 rg
 BT
 /F1 9.500 Tf
-1 0 0 1 54 485 Tm
+1 0 0 1 54 483 Tm
+(The laser meter is about ten times better and barely cares about distance, which is why it is worth carrying. Its real) Tj
+ET
+0.102 0.102 0.102 rg
+BT
+/F1 9.500 Tf
+1 0 0 1 54 469.500 Tm
+(limit is aiming: a beam a couple of degrees off square measures the hypotenuse and reads long, never short, by a) Tj
+ET
+0.102 0.102 0.102 rg
+BT
+/F1 9.500 Tf
+1 0 0 1 54 456 Tm
+(few millimetres at room distances. That is a bias, so taking the reading again does not average it out.) Tj
+ET
+0.102 0.102 0.102 rg
+BT
+/F1 9.500 Tf
+1 0 0 1 54 439.500 Tm
+(The building is the floor under both. A stud wall bows about a quarter of an inch over ten feet, leans off plumb, and) Tj
+ET
+0.102 0.102 0.102 rg
+BT
+/F1 9.500 Tf
+1 0 0 1 54 426 Tm
+(varies in thickness. No instrument reduces any of this. A wall marked "limited by construction" is already as well) Tj
+ET
+0.102 0.102 0.102 rg
+BT
+/F1 9.500 Tf
+1 0 0 1 54 412.500 Tm
+(known as it can be, and measuring it again is wasted effort.) Tj
+ET
+0.102 0.102 0.102 rg
+BT
+/F1 9.500 Tf
+1 0 0 1 54 395 Tm
 (Because the model draws walls as straight vertical planes, it cannot represent a bow or a lean; those show up) Tj
 ET
 0.102 0.102 0.102 rg
 BT
 /F1 9.500 Tf
-1 0 0 1 54 471.500 Tm
+1 0 0 1 54 381.500 Tm
 (instead as the tolerance on each dimension. Treat a figure here as the distance between the wall faces near where) Tj
 ET
 0.102 0.102 0.102 rg
 BT
 /F1 9.500 Tf
-1 0 0 1 54 458 Tm
+1 0 0 1 54 368 Tm
 (the reading was taken, give or take the stated amount - not as a guarantee that the wall is that distance away) Tj
 ET
 0.102 0.102 0.102 rg
 BT
 /F1 9.500 Tf
-1 0 0 1 54 444.500 Tm
+1 0 0 1 54 354.500 Tm
 (everywhere along its length. This is not a surveyed drawing.) Tj
+ET
+0.102 0.102 0.102 rg
+BT
+/F1 9.500 Tf
+1 0 0 1 54 337 Tm
+(One consequence is worth stating plainly: on a wall longer than about 20' 4 7/8", bow alone passes an inch, so no) Tj
+ET
+0.102 0.102 0.102 rg
+BT
+/F1 9.500 Tf
+1 0 0 1 54 323.500 Tm
+(number of readings will pin its length to an inch as a single figure. Walls that long are listed above with their real) Tj
+ET
+0.102 0.102 0.102 rg
+BT
+/F1 9.500 Tf
+1 0 0 1 54 310 Tm
+(tolerance rather than a flattering one.) Tj
 ET
 
 endstream
 endobj
 xref
-0 22
+0 24
 0000000000 65535 f 
 0000000019 00000 n 
 0000000068 00000 n 
-0000000173 00000 n 
-0000000274 00000 n 
-0000000371 00000 n 
-0000000473 00000 n 
-0000000609 00000 n 
-0000002355 00000 n 
+0000000180 00000 n 
+0000000281 00000 n 
+0000000378 00000 n 
+0000000480 00000 n 
+0000000616 00000 n 
 0000002491 00000 n 
-0000006679 00000 n 
-0000006817 00000 n 
-0000016723 00000 n 
-0000016861 00000 n 
-0000028506 00000 n 
-0000028644 00000 n 
-0000038110 00000 n 
-0000038248 00000 n 
-0000049838 00000 n 
+0000002627 00000 n 
+0000006819 00000 n 
+0000006957 00000 n 
+0000016860 00000 n 
+0000016998 00000 n 
+0000028647 00000 n 
+0000028785 00000 n 
+0000038251 00000 n 
+0000038389 00000 n 
 0000049976 00000 n 
-0000053858 00000 n 
+0000050114 00000 n 
 0000053996 00000 n 
+0000054134 00000 n 
+0000056226 00000 n 
+0000056364 00000 n 
 trailer
-<< /Size 22 /Root 1 0 R /Info 3 0 R >>
+<< /Size 24 /Root 1 0 R /Info 3 0 R >>
 startxref
-57122
+61017
 %%EOF
