@@ -1,0 +1,221 @@
+# Decisions
+
+Every choice made without asking, why it was made, and what else was considered.
+Newest phase last.
+
+---
+
+## Phase 0 — API check and project setup
+
+### D1. Toolchain is newer than the prompt assumed: Xcode 27.2 / iOS 27.2 SDK
+
+**Found:** `xcodebuild -version` reports Xcode 27.2, and the only installed iOS SDK is 27.2.
+Swift is 6.4.2. The prompt asked for "the current iOS SDK (iOS 26+)".
+
+**Decision:** Deployment target is **iOS 26.0**, built with the iOS 27.2 SDK. That satisfies
+"iOS 26+" while running on the current toolchain, and keeps the app installable on a device
+that has not been updated to 27.
+
+**Alternatives:** Target iOS 27 (rejected: no benefit, and it would refuse to install on an
+iOS 26 phone). Target iOS 18 (rejected: the prompt asks for 26+).
+
+**Consequence:** `Package.swift` needs `swift-tools-version: 6.2`, because `.iOS(.v26)` was
+only added to `PackageDescription` in 6.2.
+
+### D2. RoomPlan API verified against the SDK, not from memory
+
+The prompt asked for the current API to be checked rather than recalled. Rather than rely on
+documentation, the **actual Swift interface** shipped in the SDK was read:
+
+```
+$(xcrun --sdk iphoneos --show-sdk-path)/System/Library/Frameworks/RoomPlan.framework/
+  Modules/RoomPlan.swiftmodule/arm64e-apple-ios.swiftinterface
+```
+
+What it confirms, and what the design relies on:
+
+| API | Status in iOS 27.2 SDK | Used for |
+| --- | --- | --- |
+| `CapturedRoom` | `Codable`, `Sendable`. `walls`, `doors`, `windows`, `openings`, `objects`, `identifier`; `floors`, `sections`, `story`, `version` from iOS 17 | Raw capture, stored immutably |
+| `CapturedRoom.Surface` | `category`, `confidence`, `completedEdges`, `dimensions`, `transform`, `identifier`, `story`, `curve`, `parentIdentifier`, `polygonCorners` | Walls and openings |
+| `Surface.parentIdentifier` | iOS 17+, `UUID?` | **The host wall of a door or window** — no nearest-wall guessing needed when it is present |
+| `Surface.dimensions` | `simd_float3` | `x` = width along the surface, `y` = height, `z` = thickness |
+| `Surface.Category` | `wall`, `opening`, `window`, `door(isOpen:)`, `floor` | Opening kinds |
+| `CapturedRoom.story` | iOS 17+, `Int` | Level assignment |
+| `CapturedRoom.Section.Label` | `livingRoom`, `bedroom`, `bathroom`, `kitchen`, `diningRoom`, `unidentified` | Room category seeding |
+| `RoomCaptureSession.init(arSession:)` | iOS 17+ | **Sharing one ARSession across consecutive rooms** |
+| `RoomCaptureView.init(frame:arSession:)` | iOS 17+ | Same, for the coached UI |
+| `RoomCaptureSession.stop(pauseARSession:)` | iOS 17+ | Ending a room **without** tearing down tracking, so the next room shares coordinates |
+| `StructureBuilder(options:).capturedStructure(from:)` | iOS 17+, `async throws` | Merging rooms into a `CapturedStructure` |
+| `RoomCaptureSession.isSupported` | static `Bool` | Gating the scan UI on hardware |
+| `CapturedRoom.USDExportOptions` | `.parametric`, `.mesh`, `.model` | Raw USDZ export alongside the canonical one |
+
+This matches the multi-room approach the prompt described, so no deviation was needed:
+consecutive rooms run on one continuous `ARSession`, then `StructureBuilder` merges them.
+
+### D3. The canonical model does not depend on RoomPlan — a portable capture seam
+
+**Problem:** `CapturedRoom` and every nested type expose **only** `init(from: Decoder)` and
+`encode(to:)`. There is no public memberwise initializer, so a `CapturedRoom` cannot be
+constructed in code. It can only come from a real LiDAR scan or be decoded from JSON whose
+exact private key layout is not documented (`transform` is a `simd_float4x4`, so the Codable
+conformance is hand-written, and its shape cannot be assumed).
+
+Guessing that JSON shape would have put the one thing that cannot be tested on a Mac — the
+capture mapping — at the bottom of everything else.
+
+**Decision:** a **portable capture seam**. `RawRoomSnapshot` / `RawSurface` / `RawObject` in
+`HouseScanCore` mirror exactly the `CapturedRoom` fields the canonical mapping needs, as
+plain `Codable` value types with public initializers. On device, a thin iOS-only adapter
+(`CapturedRoom+Snapshot.swift`, ~60 lines, compile-checked against the real framework)
+converts `CapturedRoom` into `RawRoomSnapshot`. Everything downstream — mapping, the
+correction solver, review payloads, every exporter — consumes the snapshot.
+
+**Why this is better than fixtures shaped like `CapturedRoom`:**
+
+- The whole pipeline is testable on the Mac with `swift test`, in well under a second, with
+  no simulator and no device.
+- The one piece that genuinely needs the device shrinks to a field-by-field copy.
+- The immutable raw capture is *still* stored as RoomPlan's own `CapturedRoom` JSON
+  (`Codable`, so it round-trips exactly), satisfying "raw captures stay immutable so
+  corrections can be re-run". The snapshot is stored next to it.
+
+**Alternatives considered:** reverse-engineer the `CapturedRoom` JSON shape by iterating on
+decoder errors in a simulator test. The coding keys do match the property names (confirmed
+from the strings in the simulator runtime binary), but the nested encodings for
+`simd_float4x4`, `Category` and `Confidence` would each need discovering, and a guess that
+drifts with an OS update would fail silently. Rejected as a fragile foundation; the adapter
+is checked by the compiler instead.
+
+**Note:** RoomPlan *does* link against the simulator SDK, so the iOS test target can still
+exercise the adapter's types; only a real scan can produce a `CapturedRoom` instance.
+
+### D4. Pure logic lives in a local Swift package, not the app target
+
+`HouseScanCore` builds for macOS **and** iOS. The app is a thin SwiftUI layer over it.
+
+**Why:** the full non-device suite runs with `swift test` in ~0.05 s, so the solver and the
+exporters are developed against a real test loop instead of a simulator boot. It also forces
+the geometry to stay free of UIKit.
+
+**Consequence:** exporters use only cross-platform API — CoreGraphics for PDF, hand-written
+text generation for SVG and the Sweet Home 3D XML, and a small ZIP writer. No UIKit, no
+third-party dependency.
+
+### D5. No third-party dependencies
+
+Nothing is pulled in. The two things that might have justified a dependency:
+
+- **Linear algebra** for the correction solver: a level is at most a few hundred unknowns, so
+  a dense Cholesky with an LU fallback (`LinearAlgebra.swift`, ~90 lines) is ample. Accelerate
+  was considered but adds a platform-specific path for no measurable gain at this size.
+- **ZIP writing** for `.sh3d` and `.usdz`: both formats need a plain store-method ZIP, which
+  is about 120 lines. A dependency for that is not warranted.
+
+### D6. Development tools installed on the Mac (not in the app bundle)
+
+- `xcodegen` (already present via Homebrew) generates `HouseScan.xcodeproj` from
+  `project.yml`, so the project file is reviewable and regenerable rather than a merge
+  hazard. Run `make project`.
+- `openjdk` and the Sweet Home 3D jar are used in Phase 5 to validate generated `.sh3d`
+  files with Sweet Home 3D's own reader. Listed in `PROGRESS.md`.
+
+### D7. Wall geometry is stored as a centreline, with inside faces derived
+
+**Decision:** `WallGeometry` holds the wall's **centreline** plus height and thickness. Inside
+faces are computed (`InsideDimensions`).
+
+**Why it matters:** a laser reading is inside corner to inside corner, but the model's natural
+shared representation is the centreline — a wall between two rooms is one wall, and both rooms
+must agree on it. On a 4½″ stud wall the difference between centreline length and inside
+length is 4½″ over the wall, which is more than the ±1″ the app is built to achieve. Modelling
+it explicitly is the difference between hitting the target and missing it by an inch and a
+half per wall.
+
+`InsideDimensions` is the single place that conversion happens, so the number shown to the
+user, the number sent to the reviewing model, and the number a reading is compared against
+can never drift apart.
+
+### D8. Shared walls resolve to one centreline, not two walls a thickness apart
+
+A wall between two rooms is one physical wall. Both rooms keep their own `Wall` record (so
+each room's openings and labels stay its own), but the correction drives both records onto a
+single centreline; each room's interior face is then placed half a thickness to its own side
+by the inside-corner offsets.
+
+In practice the corner graph's snap tolerance (30 cm) already merges the two scans' views of
+a shared wall, which handles ordinary stud and foundation walls. An explicit constraint covers
+walls thicker than that tolerance.
+
+### D9. Correction unknowns are shared corner nodes, not free wall endpoints
+
+**Decision:** the solver's unknowns are the positions of **corner nodes**; walls reference two
+nodes.
+
+**Alternative rejected:** four unknowns per wall (both endpoints free). That lets a correction
+pull a corner apart, needing extra constraints to stitch it back, and roughly doubles the
+problem size. Sharing nodes makes corner closure structural rather than something the solver
+has to be persuaded into, and makes "walls that don't close" impossible to produce.
+
+### D10. Soft shape constraints are expressed in metres, and are weaker than the capture
+
+The squareness and parallelism nudges multiply the direction dot/cross product by the shorter
+wall's length, turning a dimensionless angle into a displacement in metres. Their sigmas
+(20 cm, 25 cm) are deliberately **looser** than the capture anchor (5 cm), which is in turn far
+looser than a laser reading (3 mm).
+
+**Why:** the prompt asks to keep near-90° corners square "unless diagonals say otherwise". With
+the sigmas expressed in comparable units and ordered this way, that falls out:
+
+- A laser diagonal overrides everything, by two orders of magnitude.
+- The capture overrides the squareness nudge, so the genuinely skewed bathroom in the fixture
+  keeps its skew (verified by test: its corner angles change by under 2°).
+- On a room that is square to within scan noise, the nudge gently cleans it up.
+
+An earlier version used a dimensionless sigma of 0.02, which made squareness *stronger* than
+the capture and quietly straightened the skewed room. Caught by test.
+
+### D11. Conflicting readings: two checks, and an honest statement of the limit
+
+The prompt asks that a reading conflicting with the others be "flagged as a likely
+mis-measurement rather than silently absorbed". Three approaches were tried:
+
+1. **Residual against a robust spread of the other residuals.** Works when readings are
+   over-determined. Fails completely in the common case: four wall lengths and one diagonal
+   *exactly* determine a quadrilateral, so a single wrong reading leaves no residual at all —
+   the room simply reshapes to fit.
+2. **Leave-one-out prediction.** For each reading, re-solve without it and compare. Measured
+   on the fixture, this gave 1″–3.6″ deviations on readings that were all *correct*, and
+   produced seven false positives on clean data. The reason is structural: removing a reading
+   from an exactly-determined room leaves the prediction to fall back on the capture, so the
+   "deviation" is just the capture's own error. Discarded, and the ~20 extra solves per level
+   with it.
+3. **Adopted: two independent checks.**
+   - **Contradiction** — the adjustment could not satisfy the reading (residual past the
+     meter's precision, ⅛″). Catches genuinely over-determined disagreements, including two
+     readings of the same wall.
+   - **Implausible against the capture** — the reading demands a change larger than RoomPlan
+     could plausibly be wrong by on one span (4″). This is what catches the exactly-determined
+     case, and it is the right signal: a wrong target, feet read as metres, or the wrong
+     reference edge all produce errors far larger than 4″, whereas a real house being 4″ out
+     over one wall is not what a scan gets wrong.
+   - Repeated readings of one scalar (ceiling height, thickness, opening size) that disagree
+     by more than ¼″.
+
+**Stated limit:** a single wrong reading in an exactly-determined room, wrong by only an inch
+or two, is not detectable by any method — there is no redundancy to detect it with. The app
+does not pretend otherwise; the review asks for a second diagonal when it wants certainty.
+This is recorded as a known limitation rather than papered over.
+
+### D12. Openings hold a relative offset through a correction
+
+Openings are not solver unknowns. After a solve, each opening's offset along its host wall is
+rescaled by the wall's length ratio, so a door on a wall that grew an inch moves
+proportionally instead of being left stranded or pushed past the end. Verified by test.
+
+### D13. Phantom-typed identifiers
+
+`ID<Wall>`, `ID<Room>` and friends wrap a `UUID` with a phantom type parameter, so a wall
+identifier cannot be passed where a room identifier is expected. Costs nothing at runtime
+(it encodes as a bare UUID string) and removes a whole class of mistake from a model with
+seven kinds of identifier.
