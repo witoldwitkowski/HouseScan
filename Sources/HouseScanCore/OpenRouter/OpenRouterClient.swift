@@ -103,6 +103,32 @@ public struct ChatRequest: Codable, Sendable {
     public var responseFormat: ResponseFormat?
     /// Asks OpenRouter to report the exact cost in the response.
     public var usage: UsageRequest?
+    /// Caps how much a reasoning model may think before answering.
+    ///
+    /// Measured against the real review prompt: DeepSeek v4.1-flash spent all 8192 tokens
+    /// reasoning and returned an empty message with `finish_reason: length`. Capping the
+    /// reasoning budget and raising `max_tokens` made every candidate answer correctly.
+    public var reasoning: ReasoningRequest?
+
+    public struct ReasoningRequest: Codable, Sendable {
+        public var maxTokens: Int?
+        public var effort: String?
+        public var enabled: Bool?
+
+        enum CodingKeys: String, CodingKey {
+            case effort, enabled
+            case maxTokens = "max_tokens"
+        }
+
+        public init(maxTokens: Int? = nil, effort: String? = nil, enabled: Bool? = nil) {
+            self.maxTokens = maxTokens
+            self.effort = effort
+            self.enabled = enabled
+        }
+
+        /// The budget the review uses: enough to be useful, not enough to starve the answer.
+        public static let capped = ReasoningRequest(maxTokens: 2000)
+    }
 
     public struct UsageRequest: Codable, Sendable {
         public var include: Bool
@@ -110,7 +136,7 @@ public struct ChatRequest: Codable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case model, messages, temperature, usage
+        case model, messages, temperature, usage, reasoning
         case maxTokens = "max_tokens"
         case responseFormat = "response_format"
     }
@@ -121,7 +147,8 @@ public struct ChatRequest: Codable, Sendable {
         maxTokens: Int? = 4096,
         temperature: Double? = 0.2,
         responseFormat: ResponseFormat? = nil,
-        usage: UsageRequest? = UsageRequest()
+        usage: UsageRequest? = UsageRequest(),
+        reasoning: ReasoningRequest? = nil
     ) {
         self.model = model
         self.messages = messages
@@ -129,6 +156,7 @@ public struct ChatRequest: Codable, Sendable {
         self.temperature = temperature
         self.responseFormat = responseFormat
         self.usage = usage
+        self.reasoning = reasoning
     }
 }
 
@@ -183,6 +211,14 @@ public struct ChatResponse: Codable, Sendable {
     }
 
     public var text: String? { choices?.first?.message?.content }
+
+    public var finishReason: String? { choices?.first?.finishReason }
+
+    /// The model ran out of room before it answered. On a reasoning model this means the
+    /// thinking consumed the whole budget, and the fix is more room, not a reworded prompt.
+    public var ranOutOfTokens: Bool {
+        finishReason == "length" && (text?.isEmpty ?? true)
+    }
 }
 
 // MARK: - Errors
@@ -194,6 +230,7 @@ public enum OpenRouterError: LocalizedError, Sendable {
     case emptyResponse
     case invalidJSON(detail: String, raw: String)
     case budgetExceeded(spent: Double, limit: Double)
+    case ranOutOfTokens(model: String, limit: Int)
 
     public var errorDescription: String? {
         switch self {
@@ -209,6 +246,11 @@ public enum OpenRouterError: LocalizedError, Sendable {
             "The model's reply was not valid against the schema: \(detail)"
         case .budgetExceeded(let spent, let limit):
             String(format: "This project has spent $%.2f of its $%.2f budget.", spent, limit)
+        case .ranOutOfTokens(let model, let limit):
+            """
+            \(model) used its whole \(limit)-token budget thinking and never answered. \
+            Raise the limit, or choose a model that does less reasoning.
+            """
         }
     }
 }
@@ -294,12 +336,19 @@ public struct OpenRouterClient: Sendable {
     ) async throws -> (value: T, entries: [CostLedgerEntry], retried: Bool) {
         var entries: [CostLedgerEntry] = []
 
+        var ranOutOfTokens = false
+
         func attempt(_ request: ChatRequest) async throws -> (T?, String, CostLedgerEntry) {
             let response = try await complete(request)
-            let entry = Self.ledgerEntry(
+            var entry = Self.ledgerEntry(
                 from: response, model: request.model, task: task,
                 roomID: roomID, roomName: roomName, levelID: levelID, catalogue: catalogue
             )
+            if response.ranOutOfTokens {
+                ranOutOfTokens = true
+                entry.succeeded = false
+                entry.note = "Ran out of tokens while reasoning, before answering"
+            }
             guard let text = response.text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 return (nil, "", entry)
             }
@@ -313,21 +362,32 @@ public struct OpenRouterClient: Sendable {
         entries.append(firstEntry)
         if let first { return (first, entries, false) }
 
-        // Retry once, telling the model exactly what went wrong.
+        // Retry once. When the model simply ran out of room, give it more room and cap its
+        // reasoning rather than repeating a prompt that was never the problem.
         var retryBody = body
-        retryBody.messages.append(ChatMessage(role: "assistant", content: .text(firstText)))
-        retryBody.messages.append(.user("""
-        That reply did not validate against the required JSON schema. Reply again with \
-        nothing but a single JSON object matching the schema exactly. No prose, no markdown \
-        fences, no trailing commas. Every required field must be present.
-        """))
-        retryBody.temperature = 0
+        if ranOutOfTokens {
+            retryBody.maxTokens = max((body.maxTokens ?? 8192) * 2, 16000)
+            retryBody.reasoning = .capped
+        } else {
+            retryBody.messages.append(ChatMessage(role: "assistant", content: .text(firstText)))
+            retryBody.messages.append(.user("""
+            That reply did not validate against the required JSON schema. Reply again with \
+            nothing but a single JSON object matching the schema exactly. No prose, no \
+            markdown fences, no trailing commas. Every required field must be present.
+            """))
+            retryBody.temperature = 0
+        }
 
         let (second, secondText, secondEntry) = try await attempt(retryBody)
         var retryEntry = secondEntry
         retryEntry.note = "Retry after a schema validation failure"
         entries.append(retryEntry)
         guard let second else {
+            if ranOutOfTokens, secondText.isEmpty {
+                throw OpenRouterError.ranOutOfTokens(
+                    model: body.model, limit: retryBody.maxTokens ?? 0
+                )
+            }
             throw OpenRouterError.invalidJSON(
                 detail: "the model did not return schema-valid JSON after one retry",
                 raw: String(secondText.prefix(2000))

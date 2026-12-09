@@ -302,7 +302,8 @@ public struct ReviewPromptBuilder: Sendable {
         tokens: ElementTokenMap,
         modelID: String,
         photos: [Data] = [],
-        supportsStructuredOutputs: Bool = true
+        supportsStructuredOutputs: Bool = true,
+        capReasoning: Bool = true
     ) -> ChatRequest {
         let payload = summary(room: room, level: level, project: project, tokens: tokens)
 
@@ -334,11 +335,15 @@ public struct ReviewPromptBuilder: Sendable {
                 .system(Self.systemPrompt),
                 .user(parts: parts),
             ],
-            maxTokens: 8192,
+            // Measured: a reasoning model can spend 8000 tokens thinking about a room and
+            // never answer. The budget is generous and the reasoning is capped, which made
+            // every candidate model answer correctly in testing.
+            maxTokens: 16000,
             temperature: 0.2,
             responseFormat: supportsStructuredOutputs
                 ? .jsonSchema(name: "room_review", schema: Self.responseSchema)
-                : .jsonObject
+                : .jsonObject,
+            reasoning: capReasoning ? .capped : nil
         )
     }
 

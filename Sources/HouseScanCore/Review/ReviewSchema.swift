@@ -1,11 +1,21 @@
 import Foundation
 
-/// Default model ids, from the research recorded in `MODELS.md`.
-/// They are starting points only: the app repopulates the pickers live from OpenRouter.
+/// Default model ids, chosen from the live bake-off recorded in `MODELS.md` (9 Dec 2026).
+///
+/// These are starting points only: the app repopulates its pickers live from OpenRouter, so
+/// a better or cheaper model can be chosen without a new build.
 public enum DefaultModels {
-    public static let geometryReview = "deepseek/deepseek-chat-v3.1"
-    public static let visionOCR = "google/gemini-2.5-flash"
-    public static let inventory = "google/gemini-2.5-flash"
+    /// 19/20 on the synthetic laser screens at $0.000048 an image, and the only candidate
+    /// that returned schema-valid JSON for the room review without needing its reasoning
+    /// capped. Cheapest reliable option for all three jobs.
+    public static let geometryReview = "google/gemini-2.5-flash-lite"
+    public static let visionOCR = "google/gemini-2.5-flash-lite"
+    public static let inventory = "google/gemini-2.5-flash-lite"
+
+    /// Runners-up, for the pickers' "recommended" section.
+    public static let geometryReviewAlternatives = ["z-ai/glm-5.3-flash", "openai/gpt-5-nano"]
+    public static let visionOCRAlternatives = ["anthropic/claude-haiku-5.5", "openai/gpt-5-nano"]
+    public static let inventoryAlternatives = ["anthropic/claude-haiku-5.5", "qwen/qwen3-vl-30b-a3b-instruct"]
 }
 
 public enum IssueSeverity: String, Codable, Sendable, CaseIterable, Comparable {

@@ -158,3 +158,104 @@ enum LaserReaderParserTestHelper {
         LaserReadingParser.inferUnit(from: Double(text) ?? 0, numberText: text)
     }
 }
+
+@Suite("OCR fallback decisions")
+struct OCRPipelineTests {
+    let pipeline = OCRPipeline(settings: ProjectSettings())
+    let parser = LaserReadingParser.standard
+
+    @Test("A clean reading that agrees with the scan is kept on device, for free")
+    func acceptsGoodReading() {
+        let reading = parser.parse(text: "4.372 m", recognizerConfidence: 0.95)!
+        let verdict = pipeline.verdict(for: reading, expectedMetres: 4.40)
+        #expect(verdict == .acceptOnDevice(reading))
+    }
+
+    @Test("Nothing recognized falls back")
+    func nothingRecognized() {
+        #expect(pipeline.verdict(for: nil, expectedMetres: 4.4)
+                == .useVisionModel(reason: .nothingRecognized))
+    }
+
+    @Test("Ambiguous units fall back rather than guess")
+    func ambiguousUnits() {
+        let reading = parser.parse(text: "4.372", recognizerConfidence: 1.0)!
+        #expect(reading.unitIsAmbiguous)
+        let verdict = pipeline.verdict(for: reading, expectedMetres: 4.4)
+        // Low confidence from the inferred unit is caught first; either way it falls back.
+        if case .useVisionModel = verdict {} else {
+            Issue.record("an ambiguous unit must not be accepted silently")
+        }
+    }
+
+    /// The measured failure mode: on-device recognition is confidently wrong on a
+    /// seven-segment display, so confidence alone cannot be the gate.
+    @Test("A confident misread is caught because it disagrees with the scan")
+    func confidentMisreadCaught() {
+        // Vision read 12.045 m as 02.045 m, at confidence 1.00.
+        let misread = parser.parse(text: "02.045 m", recognizerConfidence: 1.0)!
+        #expect(misread.confidence >= pipeline.settings.ocrConfidenceThreshold,
+                "the recognizer really is this confident; that is the problem")
+
+        let verdict = pipeline.verdict(for: misread, expectedMetres: 12.045)
+        #expect(verdict == .useVisionModel(reason: .disagreesWithScan))
+    }
+
+    @Test("Without an expectation, a plausible reading is still accepted")
+    func noExpectation() {
+        let reading = parser.parse(text: "4.372 m", recognizerConfidence: 0.95)!
+        #expect(pipeline.verdict(for: reading, expectedMetres: nil) == .acceptOnDevice(reading))
+    }
+
+    @Test("A reading within the scan's normal error is accepted")
+    func withinScanError() {
+        let reading = parser.parse(text: "4.372 m", recognizerConfidence: 0.95)!
+        // Three inches out: well within what RoomPlan is normally wrong by.
+        #expect(pipeline.verdict(for: reading, expectedMetres: 4.372 + Length.fromInches(3))
+                == .acceptOnDevice(reading))
+        // Six inches out: not.
+        #expect(pipeline.verdict(for: reading, expectedMetres: 4.372 + Length.fromInches(6))
+                == .useVisionModel(reason: .disagreesWithScan))
+    }
+
+    @Test("The vision request carries the image and asks for the schema")
+    func visionRequest() throws {
+        let request = pipeline.visionRequest(modelID: "m", jpegData: Data(repeating: 1, count: 64))
+        #expect(request.responseFormat?.type == "json_schema")
+        #expect(request.temperature == 0)
+        #expect(request.reasoning?.maxTokens == 2000, "reasoning is capped so the model answers")
+        guard case .parts(let parts) = request.messages[0].content else {
+            Issue.record("expected parts"); return
+        }
+        #expect(parts.contains { $0.type == "image_url" })
+        // The scan's expectation is deliberately withheld, so the model is not led.
+        #expect(!(parts.first?.text?.contains("expected") ?? true))
+    }
+
+    @Test("The vision model's reply converts to a reading", arguments: [
+        ("m", 4.372, 4.372),
+        ("ft", 14.34, 4.3708),
+        ("in", 96.5, 2.4511),
+    ])
+    func visionReply(unit: String, value: Double, expectedMetres: Double) throws {
+        let json = #"{"value":\#(value),"unit":"\#(unit)","raw_text":"x","confident":true}"#
+        let reply = try JSONDecoder().decode(VisionReadingReply.self, from: Data(json.utf8))
+        let reading = reply.reading()
+        #expect(reading != nil)
+        #expect(abs((reading?.metres ?? 0) - expectedMetres) < 0.001)
+    }
+
+    @Test("An out-of-range reply is rejected")
+    func visionReplyRejected() throws {
+        let json = #"{"value":9999,"unit":"m","raw_text":"x","confident":true}"#
+        let reply = try JSONDecoder().decode(VisionReadingReply.self, from: Data(json.utf8))
+        #expect(reply.reading() == nil)
+    }
+
+    @Test("An unsure vision reply still asks the user to confirm")
+    func unsureReply() throws {
+        let json = #"{"value":4.372,"unit":"m","raw_text":"4.372","confident":false}"#
+        let reply = try JSONDecoder().decode(VisionReadingReply.self, from: Data(json.utf8))
+        #expect((reply.reading()?.confidence ?? 1) < 0.7)
+    }
+}
