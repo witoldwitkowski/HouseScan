@@ -1,0 +1,247 @@
+import XCTest
+
+/// Drives the real app on a simulator.
+///
+/// These are deliberately about the things a unit test cannot reach: that each screen
+/// actually appears, that navigation arrives somewhere, and — most importantly — that the
+/// numbers the solver produces reach the screen rather than stopping at the model. Several
+/// of these would have caught the accuracy bugs found while building the app.
+@MainActor
+final class HouseScanUITests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    private func launch(_ extra: String...) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["--fresh", "--confirmed"] + extra
+        app.launch()
+        return app
+    }
+
+    /// Waits for the adjustment to finish: it runs off the main actor at launch, and
+    /// everything these tests look at depends on it.
+    private func waitForSolve(_ app: XCUIApplication) {
+        XCTAssertTrue(
+            app.staticTexts["Test House"].waitForExistence(timeout: 30),
+            "the house should open"
+        )
+    }
+
+    // MARK: Launch and navigation
+
+    func testOpensOnTheHouse() {
+        let app = launch()
+        waitForSolve(app)
+        XCTAssertTrue(app.staticTexts["Basement"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.tabBars.buttons["Accuracy"].exists)
+
+        // The first floor is below a plan thumbnail, so it needs scrolling to.
+        let livingRoom = app.staticTexts["Living Room"]
+        var attempts = 0
+        while !livingRoom.exists && attempts < 6 {
+            app.collectionViews.firstMatch.swipeUp()
+            attempts += 1
+        }
+        XCTAssertTrue(livingRoom.exists, "the first floor's rooms should be reachable")
+    }
+
+    func testTheReferenceEdgeIsAskedBeforeMeasuring() {
+        // Without --confirmed the app must ask, because getting it wrong spoils every
+        // reading by the length of the meter.
+        let app = XCUIApplication()
+        app.launchArguments = ["--fresh"]
+        app.launch()
+        XCTAssertTrue(
+            app.staticTexts["Which end does your meter measure from?"]
+                .waitForExistence(timeout: 30)
+        )
+        app.buttons.containing(.staticText, identifier: "Back edge").firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Test House"].waitForExistence(timeout: 10))
+    }
+
+    func testEveryTabOpens() {
+        let app = launch()
+        waitForSolve(app)
+        for tab in ["Accuracy", "Review", "Export", "House"] {
+            app.tabBars.buttons[tab].tap()
+            XCTAssertTrue(
+                app.tabBars.buttons[tab].isSelected,
+                "\(tab) should be selected after tapping it"
+            )
+        }
+    }
+
+    // MARK: The numbers reach the screen
+
+    func testAccuracyScreenShowsATolerance() {
+        let app = launch("--tab", "accuracy")
+        // A plus-or-minus figure in inches must appear. If the solver's accuracy never
+        // reaches the view, this is the test that notices.
+        let tolerance = app.staticTexts.containing(
+            NSPredicate(format: "label CONTAINS[c] %@", "±")
+        ).firstMatch
+        XCTAssertTrue(tolerance.waitForExistence(timeout: 30))
+    }
+
+    func testAnUnmeasuredHouseIsReportedAsWorseThanAMeasuredOne() {
+        // The behaviour the whole app rests on: that walking round with a laser meter is
+        // worth doing. A bug that made the scan look as good as a reading would be
+        // invisible in every other test here.
+        let measured = launch("--tab", "accuracy")
+        XCTAssertTrue(
+            measured.staticTexts["Accuracy"].waitForExistence(timeout: 30)
+        )
+        let measuredWorst = Self.toleranceInches(from: measured)
+        measured.terminate()
+
+        let scanned = launch("--unmeasured", "--tab", "accuracy")
+        XCTAssertTrue(
+            scanned.staticTexts["Accuracy"].waitForExistence(timeout: 30)
+        )
+        let scannedWorst = Self.toleranceInches(from: scanned)
+
+        XCTAssertNotNil(measuredWorst)
+        XCTAssertNotNil(scannedWorst)
+        XCTAssertGreaterThan(
+            scannedWorst ?? 0, (measuredWorst ?? 0) * 1.2,
+            "scanning alone must be visibly worse than scanning plus readings"
+        )
+    }
+
+    func testBuildingLimitedWallsAreNotSentBackToBeMeasured() {
+        let app = launch("--tab", "accuracy")
+        XCTAssertTrue(app.staticTexts["Accuracy"].waitForExistence(timeout: 30))
+        app.buttons["Building limited"].tap()
+        // The screen must say these cannot be improved, rather than listing them as work.
+        let advice = app.staticTexts.containing(
+            NSPredicate(format: "label CONTAINS[c] %@", "as good as they can get")
+        ).firstMatch
+        XCTAssertTrue(advice.waitForExistence(timeout: 10))
+    }
+
+    // MARK: Rooms
+
+    func testARoomShowsItsWallsAndTheirTolerances() {
+        let app = launch("--room", "Great Room")
+        XCTAssertTrue(app.navigationBars["Great Room"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts["Walls"].exists)
+        XCTAssertTrue(app.staticTexts["South wall"].exists)
+        XCTAssertTrue(app.staticTexts["Floor area"].exists)
+    }
+
+    func testACathedralCeilingIsShownAsARange() {
+        let app = launch("--room", "Great Room")
+        XCTAssertTrue(app.navigationBars["Great Room"].waitForExistence(timeout: 30))
+        XCTAssertTrue(
+            app.staticTexts["Ceiling, eave to ridge"].exists,
+            "a 20-foot cathedral ceiling must not be reported as a single height"
+        )
+        let range = app.staticTexts.containing(
+            NSPredicate(format: "label CONTAINS %@", "20′ 0″")
+        ).firstMatch
+        XCTAssertTrue(range.exists, "the ridge height should be on screen")
+    }
+
+    func testTappingAWallOpensItsErrorBudget() {
+        let app = launch("--room", "Great Room")
+        XCTAssertTrue(app.navigationBars["Great Room"].waitForExistence(timeout: 30))
+        app.staticTexts["South wall"].tap()
+        XCTAssertTrue(app.staticTexts["What limits it"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["What to do"].exists)
+        XCTAssertTrue(app.staticTexts["The building itself"].exists)
+    }
+
+    // MARK: Plan and model
+
+    func testALevelPlanOpensAndCanSwitchToThreeDimensions() {
+        let app = launch("--plan", "First Floor")
+        XCTAssertTrue(app.navigationBars["First Floor"].waitForExistence(timeout: 30))
+        app.buttons["3D"].tap()
+        // The USDZ is built off the main actor, so give it room.
+        XCTAssertFalse(
+            app.staticTexts["Could not build the model"].waitForExistence(timeout: 20),
+            "the 3D preview should build from the USDZ exporter without failing"
+        )
+    }
+
+    // MARK: Settings
+
+    func testTheBuildingQualitySettingIsOfferedAndExplained() {
+        let app = launch("--settings")
+        XCTAssertTrue(
+            app.staticTexts["How this house was built"].waitForExistence(timeout: 30)
+        )
+        XCTAssertTrue(app.staticTexts["Construction"].exists)
+        let caveat = app.staticTexts.containing(
+            NSPredicate(format: "label CONTAINS[c] %@", "bows and leans")
+        ).firstMatch
+        XCTAssertTrue(caveat.exists, "the setting must say what it does and does not change")
+    }
+
+    func testNoAPIKeyIsPresentByDefaultAndTheAppStillWorks() {
+        let app = launch("--tab", "review")
+        XCTAssertTrue(app.staticTexts["No API key"].waitForExistence(timeout: 30))
+        // And the on-device checks still run, because they cost nothing and need no key.
+        XCTAssertTrue(app.staticTexts["Checks that run on this device"].exists)
+    }
+
+    // MARK: Export
+
+    func testEveryExportIsOffered() {
+        let app = launch("--tab", "export")
+        XCTAssertTrue(app.staticTexts["Room inventory"].waitForExistence(timeout: 30))
+        for format in ["Floor plans", "3D model", "Sweet Home 3D", "Plan drawings"] {
+            XCTAssertTrue(app.staticTexts[format].exists, "\(format) should be offered")
+        }
+    }
+
+    // MARK: Empty state
+
+    func testAnEmptyProjectInvitesAScan() {
+        let app = launch("--empty")
+        XCTAssertTrue(app.staticTexts["No rooms yet"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.buttons["Scan a room"].firstMatch.exists)
+    }
+
+    // MARK: Helpers
+
+    /// Pulls the worst-case tolerance off the accuracy headline, in inches.
+    @MainActor
+    private static func toleranceInches(from app: XCUIApplication) -> Double? {
+        // Any element type: combining children makes this an .other, not a .staticText.
+        let headline = app.descendants(matching: .any)["accuracy.worst"]
+        guard headline.waitForExistence(timeout: 20) else {
+            XCTFail("the worst-case tolerance never appeared")
+            return nil
+        }
+        let value = parseInches(headline.label)
+        XCTAssertNotNil(value, "could not read a figure out of \(headline.label)")
+        return value
+    }
+
+    /// Reads `±2 ¼″` and friends. Vulgar fractions, because that is how the app writes them.
+    static func parseInches(_ label: String) -> Double? {
+        let fractions: [Character: Double] = [
+            "⅛": 0.125, "¼": 0.25, "⅜": 0.375, "½": 0.5,
+            "⅝": 0.625, "¾": 0.75, "⅞": 0.875,
+        ]
+        var whole = 0.0
+        var fraction = 0.0
+        var digits = ""
+        for character in label.dropFirst() {
+            // Fractions first: Swift's isNumber is true for "⅜" as well as "3", so
+            // testing for a digit first silently eats the fraction.
+            if let value = fractions[character] {
+                fraction = value
+            } else if character.isASCII, character.isNumber {
+                digits.append(character)
+            } else if character == "″" || character == " " {
+                if !digits.isEmpty { whole = Double(digits) ?? 0; digits = "" }
+            }
+        }
+        if !digits.isEmpty { whole = Double(digits) ?? 0 }
+        let total = whole + fraction
+        return total > 0 ? total : nil
+    }
+}

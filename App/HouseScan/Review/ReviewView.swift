@@ -85,7 +85,7 @@ struct ReviewView: View {
         let unconverged = model.reports.filter { !$0.converged }
         return [
             (
-                "Every level's adjustment settled",
+                "Every level’s adjustment settled",
                 unconverged.isEmpty
                     ? "All \(model.reports.count) levels converged."
                     : "\(unconverged.count) did not. Their dimensions are provisional.",

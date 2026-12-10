@@ -66,7 +66,10 @@ public struct LaserReadingParser: Sendable {
 
     /// Repairs confusable glyphs in a token that is mostly digits.
     public static func repairGlyphs(_ token: String) -> String {
-        let digitish = token.filter { $0.isNumber }.count
+        // `isNumber` is true for "½" and "²" as well as "5"; a seven-segment display
+        // shows ASCII digits and nothing else, so anything else is a misread glyph and
+        // must not count towards a token looking like a reading.
+        let digitish = token.filter(\.isASCIIDigit).count
         let letterish = token.filter { $0.isLetter }.count
         // Only repair when the token already looks like a number with a few stray letters.
         guard digitish > 0, letterish <= max(1, digitish) else { return token }
@@ -100,7 +103,7 @@ public struct LaserReadingParser: Sendable {
             // The main reading is the largest digits on the screen, which recognition returns
             // as the line with the most numeric content; earlier lines win ties, since the
             // meter puts the live reading at the top of the stack it reports.
-            let digits = line.filter(\.isNumber).count
+            let digits = line.filter(\.isASCIIDigit).count
             var score = Double(digits) * 10 - Double(index)
             // Prefer a line whose units are explicit.
             if !candidate.unitIsAmbiguous { score += 25 }
@@ -246,7 +249,7 @@ public struct LaserReadingParser: Sendable {
             let repaired = Self.repairGlyphs(String(token))
                 .replacingOccurrences(of: ",", with: ".")
             // Strip a trailing unit that is glued on, e.g. "4.372m".
-            let numeric = repaired.prefix { $0.isNumber || $0 == "." || $0 == "-" }
+            let numeric = repaired.prefix { $0.isASCIIDigit || $0 == "." || $0 == "-" }
             guard numeric.count >= 1, let value = Double(numeric), value > 0 else { continue }
             return (String(numeric), value)
         }
@@ -291,4 +294,13 @@ extension Comparable {
     func clamped(to range: ClosedRange<Self>) -> Self {
         min(max(self, range.lowerBound), range.upperBound)
     }
+}
+
+
+extension Character {
+    /// A digit `Double(_:)` will actually accept.
+    ///
+    /// `isNumber` also matches Unicode's other numerals — "½", "²", "٣" — which parse as
+    /// nothing and would otherwise be carried into a number that then fails to convert.
+    var isASCIIDigit: Bool { isASCII && isNumber }
 }

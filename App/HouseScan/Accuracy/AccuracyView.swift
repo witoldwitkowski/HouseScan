@@ -51,6 +51,16 @@ struct AccuracyView: View {
 
     // MARK: Headline
 
+    /// Orange means "there is something to do about this".
+    ///
+    /// Missing the target is not by itself a reason for it: if every wall over target is
+    /// held there by the building, there is no work to send anyone on, and colouring the
+    /// figure orange would contradict the sentence directly underneath it.
+    private var headlineColour: Color {
+        if model.meetsTarget { return .primary }
+        return model.needingReadings.isEmpty ? Theme.building : Theme.needsWork
+    }
+
     private var headline: some View {
         VStack(alignment: .leading, spacing: Theme.Space.row) {
             if let worst = model.worstTolerance {
@@ -59,12 +69,16 @@ struct AccuracyView: View {
                         .tolerance(worst, includeMetric: false))
                         .font(.system(size: 42, weight: .medium))
                         .dimensionFigures()
-                        .foregroundStyle(model.meetsTarget ? .primary : Theme.needsWork)
+                        .foregroundStyle(headlineColour)
                     Text("at worst")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .padding(.bottom, 4)
                 }
+                // Read as one phrase, and named so a UI test can find this figure among
+                // the many on screen rather than guessing from rendered glyphs.
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("accuracy.worst")
                 Explanation(
                     "Every dimension in this house is within that of the truth, "
                     + "19 times out of 20. Your target is "

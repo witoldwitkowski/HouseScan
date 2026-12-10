@@ -127,7 +127,8 @@ iterations.
 | Tool | Why | Where |
 |---|---|---|
 | Homebrew `openjdk` 27.0.1.1 | runs the Sweet Home 3D validator | `brew --prefix openjdk` |
-| `SweetHome3D-7.5.jar` (47 MB) | the official reader used for validation | `tools/`, git-ignored, fetched by `make` |
+| `tools/SweetHome3D.jar` (Sweet Home 3D 7.5, 47 MB) | the official reader used for validation | `tools/`, git-ignored, fetched by `make` |
+| `xcodegen` | generates `HouseScan.xcodeproj` from `project.yml`, the file that is in git | `brew install xcodegen` |
 
 Neither goes anywhere near the app bundle.
 
@@ -136,3 +137,24 @@ Neither goes anywhere near the app bundle.
 Phases 0–4 are implemented as core logic with tests, but **none of the iOS app's UI exists
 yet**: no Xcode project, no SwiftUI screens, no Keychain settings, no scanning flow. That is
 the bulk of what remains, along with `FINAL_REPORT.md`.
+
+## Phase 7 — the iOS app
+
+**Done.** Four tabs (House, Accuracy, Review, Export) in SwiftUI, Swift 6 strict
+concurrency, iOS 26 deployment target built against the iOS 27 SDK, Liquid Glass through
+system components. The on-screen floor plan is a third renderer over the core's
+`PlanDrawing`; the 3D preview is SceneKit fed the USDZ exporter's own output. RoomPlan is
+confined to one adapter file. The OpenRouter key lives only in the keychain and the app is
+fully functional without one.
+
+**Tests.** 14 XCUITests drive the real app on a simulator, including one that fails if
+scanning alone ever stops being reported as worse than scanning plus laser readings. They
+found two real bugs: the solver's `captureSigma` using a wall *plane* error where a wall
+*length* error was wanted, and `Character.isNumber` accepting vulgar fractions in the OCR
+parser and the USD identifier sanitiser.
+
+**Deviations.** No iPad-specific layout — the app runs on iPad but is laid out for a phone.
+Room photos and the manual doorway-match fallback for relocalisation are not built.
+
+**Known gaps.** RoomPlan scanning itself is compile-checked only; it needs a LiDAR iPhone.
+The device checklist is in `FINAL_REPORT.md` §6.

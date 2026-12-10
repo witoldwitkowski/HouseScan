@@ -321,14 +321,17 @@ public struct MeshBuilder: Sendable {
     /// A name safe for USD prims, SVG ids and XML attributes.
     public static func slug(_ s: String) -> String {
         let allowed = s.lowercased().map { ch -> Character in
-            ch.isLetter || ch.isNumber ? ch : "_"
+            // ASCII only: a USD prim name is [A-Za-z_][A-Za-z0-9_]*, and `isLetter` and
+            // `isNumber` both accept far more than that. A room called "Bedroom ½" would
+            // otherwise produce a prim name no USD reader will take.
+            ch.isASCII && (ch.isLetter || ch.isNumber) ? ch : "_"
         }
         var out = String(allowed)
         while out.contains("__") { out = out.replacingOccurrences(of: "__", with: "_") }
         out = out.trimmingCharacters(in: CharacterSet(charactersIn: "_"))
         if out.isEmpty { out = "item" }
         // USD prim names cannot begin with a digit.
-        if let first = out.first, first.isNumber { out = "n" + out }
+        if let first = out.first, first.isNumber || first == "_" { out = "n" + out }
         return out
     }
 }

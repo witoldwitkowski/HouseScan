@@ -65,6 +65,18 @@ public enum CeilingSurface: Codable, Sendable, Hashable {
     }
 
     /// The lowest point of the ceiling: what a wall height reading at the eaves should match.
+    /// The ceiling's shape in a few words, with no figures in it.
+    ///
+    /// For places that already show the heights alongside and would only repeat them.
+    public var shapeDescription: String {
+        switch self {
+        case .flat: "Flat"
+        case .shed: "Sloping one way, from the low wall up to the high one"
+        case .gabled: "Gabled: two slopes meeting at a ridge"
+        case .hipped: "Hipped: slopes on every side rising to a ridge"
+        }
+    }
+
     public var eaveHeight: Double {
         switch self {
         case .flat(let h): h

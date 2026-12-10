@@ -127,14 +127,45 @@ struct LevelPlanThumbnail: View {
     }
 }
 
-/// A level's plan, full screen, pinchable.
+/// A level, as a plan or in three dimensions.
 struct LevelPlanView: View {
     @Environment(AppModel.self) private var model
     let level: Level
+    @State private var mode: Mode = .plan
     @State private var zoom: CGFloat = 1
     @State private var committed: CGFloat = 1
+    @State private var pan: CGSize = .zero
+    @State private var committedPan: CGSize = .zero
+
+    enum Mode: String, CaseIterable, Identifiable {
+        case plan = "Plan"
+        case model = "3D"
+        var id: String { rawValue }
+    }
 
     var body: some View {
+        Group {
+            switch mode {
+            case .plan: planView
+            case .model: ModelPreviewView(level: level)
+            }
+        }
+        .safeAreaInset(edge: .top) {
+            Picker("View", selection: $mode) {
+                ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal, Theme.Space.section)
+            .padding(.bottom, Theme.Space.snug)
+        }
+    }
+
+    private func resetPan() {
+        pan = .zero
+        committedPan = .zero
+    }
+
+    private var planView: some View {
         PlanCanvas(
             drawing: FloorPlanExporter().drawing(
                 for: level, project: model.display, includeTitleBlock: false
@@ -142,19 +173,38 @@ struct LevelPlanView: View {
             padding: 16
         )
             .scaleEffect(zoom)
+            .offset(pan)
             .gesture(
-                MagnifyGesture()
-                    .onChanged { zoom = min(max(committed * $0.magnification, 0.5), 6) }
-                    .onEnded { _ in committed = zoom }
+                // Zooming without panning would be a dead end: a plan is wider than the
+                // phone, so the part you magnified is usually not the part you want.
+                SimultaneousGesture(
+                    MagnifyGesture()
+                        .onChanged { zoom = min(max(committed * $0.magnification, 1), 6) }
+                        .onEnded { _ in
+                            committed = zoom
+                            if zoom == 1 { withAnimation(.snappy) { resetPan() } }
+                        },
+                    DragGesture()
+                        .onChanged { value in
+                            guard zoom > 1 else { return }
+                            pan = CGSize(
+                                width: committedPan.width + value.translation.width,
+                                height: committedPan.height + value.translation.height
+                            )
+                        }
+                        .onEnded { _ in committedPan = pan }
+                )
             )
+            .clipped()
             .background(Theme.vellum)
             .navigationTitle(level.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Fit", systemImage: "arrow.up.left.and.arrow.down.right") {
-                        withAnimation(.snappy) { zoom = 1; committed = 1 }
+                        withAnimation(.snappy) { zoom = 1; committed = 1; resetPan() }
                     }
+                    .disabled(zoom == 1 && pan == .zero)
                 }
             }
     }

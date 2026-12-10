@@ -42,12 +42,14 @@ final class Launcher {
         // A demonstration house, so the app has something to show on a simulator and in
         // screenshots. On a device with no saved projects it is still the right first
         // screen: an empty app would teach the user nothing about what it does.
+        let options = LaunchOptions.current
+
         var project: Project
-        if let newest = store.existingPackages().first,
-           let loaded = try? store.load(from: newest) {
-            project = loaded
-        } else if ProcessInfo.processInfo.arguments.contains("--empty") {
+        if options.emptyProject {
             project = Project(name: "My House", levels: [])
+        } else if !options.fresh, let newest = store.existingPackages().first,
+                  let loaded = try? store.load(from: newest) {
+            project = loaded
         } else {
             project = FixtureMeasurements.addMeasurements(
                 to: FixtureBuilder.project(.captured),
@@ -56,21 +58,12 @@ final class Launcher {
             project.name = "Test House"
         }
 
-        // Screenshot and UI-test support. Never reached in ordinary use: these arguments
-        // can only be supplied by `xcrun simctl launch` or an XCTest.
-        if ProcessInfo.processInfo.arguments.contains("--confirmed") {
-            project.referenceEdgeConfirmed = true
-        }
-        if let index = ProcessInfo.processInfo.arguments.firstIndex(of: "--construction"),
-           index + 1 < ProcessInfo.processInfo.arguments.count {
-            let name = ProcessInfo.processInfo.arguments[index + 1]
-            if let preset = ConstructionErrorModel.allPresets
-                .first(where: { $0.name.lowercased().hasPrefix(name.lowercased()) }) {
-                project.settings.construction = preset.model
-            }
+        if options.confirmReferenceEdge { project.referenceEdgeConfirmed = true }
+        if let construction = options.construction {
+            project.settings.construction = construction
         }
 
-        if ProcessInfo.processInfo.arguments.contains("--unmeasured") {
+        if options.stripMeasurements {
             for l in project.levels.indices {
                 for r in project.levels[l].rooms.indices {
                     project.levels[l].rooms[r].measurements.removeAll {

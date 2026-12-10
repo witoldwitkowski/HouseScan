@@ -15,14 +15,11 @@ struct RootView: View {
 
     /// Lets a screenshot run or a UI test open straight onto a tab.
     private static var initialDestination: Destination {
-        guard let index = ProcessInfo.processInfo.arguments.firstIndex(of: "--tab"),
-              index + 1 < ProcessInfo.processInfo.arguments.count
-        else { return .house }
-        switch ProcessInfo.processInfo.arguments[index + 1] {
-        case "accuracy": return .accuracy
-        case "review": return .review
-        case "export": return .export
-        default: return .house
+        switch LaunchOptions.current.tab {
+        case .house: .house
+        case .accuracy: .accuracy
+        case .review: .review
+        case .export: .export
         }
     }
 
@@ -43,6 +40,9 @@ struct RootView: View {
         }
         .tint(Theme.measured)
         .sheet(isPresented: $showingSettings) { SettingsView() }
+        .task {
+            if LaunchOptions.current.openSettings { showingSettings = true }
+        }
         .sheet(isPresented: .init(
             get: { !model.project.referenceEdgeConfirmed && !model.project.levels.isEmpty },
             set: { _ in }

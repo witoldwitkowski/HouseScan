@@ -91,25 +91,26 @@ struct RoomView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(room.hasCathedralCeiling ? "Ceiling, eave to ridge" : "Ceiling")
                         .font(.caption).foregroundStyle(.secondary)
-                    if room.hasCathedralCeiling {
-                        Text(DimensionFormatter.standard.feetInches(room.ceilingHeight)
-                             + " – " + DimensionFormatter.standard
-                                .feetInches(room.peakCeilingHeight))
-                            .font(.system(.title3, weight: .medium))
-                            .dimensionFigures()
-                    } else {
-                        Text(DimensionFormatter.standard.feetInches(room.ceilingHeight))
-                            .font(.system(.title3, weight: .medium))
-                            .dimensionFigures()
-                    }
-                    Text(DimensionFormatter.standard.centimetres(room.peakCeilingHeight))
+                    Text(room.hasCathedralCeiling
+                         ? DimensionFormatter.standard.feetInches(room.ceilingHeight)
+                           + " – "
+                           + DimensionFormatter.standard.feetInches(room.peakCeilingHeight)
+                         : DimensionFormatter.standard.feetInches(room.ceilingHeight))
+                        .font(.system(.title3, weight: .medium))
+                        .dimensionFigures()
+                    Text(room.hasCathedralCeiling
+                         ? DimensionFormatter.standard.centimetres(room.ceilingHeight)
+                           + " – "
+                           + DimensionFormatter.standard.centimetres(room.peakCeilingHeight)
+                         : DimensionFormatter.standard.centimetres(room.ceilingHeight))
                         .font(.caption).dimensionFigures().foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
             }
 
             if room.hasCathedralCeiling {
-                Explanation(room.ceilingSurface.describe(DimensionFormatter.standard))
+                // The shape, not the figures: those are directly above.
+                Explanation(room.ceilingSurface.shapeDescription)
             }
             if !room.hasFloorSlab {
                 Explanation(room.isOpenToBelow

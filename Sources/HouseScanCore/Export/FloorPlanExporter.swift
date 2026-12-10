@@ -102,6 +102,20 @@ public struct FloorPlanExporter: Sendable {
     public func drawing(
         for level: Level, project: Project, includeTitleBlock: Bool = true
     ) -> PlanDrawing {
+        // Without the title block there is nothing to reserve room for, and leaving the
+        // space in would push the plan down its own canvas and shrink it to fit the gap.
+        var exporter = self
+        if !includeTitleBlock {
+            exporter.style.titleHeight = 0
+            exporter.style.footerHeight = 0
+            exporter.style.margin = 8
+        }
+        return exporter.render(level: level, project: project, titleBlock: includeTitleBlock)
+    }
+
+    private func render(
+        level: Level, project: Project, titleBlock includeTitleBlock: Bool
+    ) -> PlanDrawing {
         let (f, width, height) = frame(for: level)
         var d = PlanDrawing(width: width, height: height)
 

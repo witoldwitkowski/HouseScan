@@ -6,9 +6,10 @@ struct HouseView: View {
     @Environment(AppModel.self) private var model
     @Binding var showingSettings: Bool
     @State private var scanTarget: ScanRequest?
+    @State private var path = NavigationPath()
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Group {
                 if model.display.levels.isEmpty {
                     EmptyState(
@@ -39,6 +40,23 @@ struct HouseView: View {
             .fullScreenCover(item: $scanTarget) { request in
                 ScanScreen(request: request)
             }
+            .task { openDeepLink() }
+        }
+    }
+
+    /// Pushes straight to a room or a plan when the launch arguments ask for it.
+    private func openDeepLink() {
+        let options = LaunchOptions.current
+        if let name = options.roomName,
+           let room = model.display.levels.flatMap(\.rooms).first(where: {
+               $0.name.lowercased() == name.lowercased()
+           }) {
+            path.append(room.id)
+        } else if let name = options.openPlanForLevel,
+                  let level = model.display.levels.first(where: {
+                      $0.name.lowercased().hasPrefix(name.lowercased())
+                  }) {
+            path.append(level.id)
         }
     }
 
@@ -53,9 +71,7 @@ struct HouseView: View {
 
             ForEach(model.display.levels) { level in
                 Section {
-                    NavigationLink {
-                        LevelPlanView(level: level)
-                    } label: {
+                    NavigationLink(value: level.id) {
                         LevelPlanThumbnail(level: level)
                     }
                     .listRowInsets(.init(top: Theme.Space.snug,
@@ -87,6 +103,11 @@ struct HouseView: View {
                         VerticalConnectionRow(connection: connection)
                     }
                 }
+            }
+        }
+        .navigationDestination(for: LevelID.self) { id in
+            if let level = model.display.levels.first(where: { $0.id == id }) {
+                LevelPlanView(level: level)
             }
         }
         .navigationDestination(for: RoomID.self) { id in

@@ -482,3 +482,54 @@ house, because it bows more than that. Four walls in the fixture are in that pos
 are reported with their real tolerance and attributed to the building, and the report states
 the limit explicitly. The alternative — a flat construction sigma that let every wall pass —
 would have been a more comfortable number and a false one.
+
+## D26 — The error budget is the app's organising idea, not a detail screen
+
+**What.** The Accuracy tab is a peer of the house itself, and every wall row everywhere in
+the app carries a stacked bar showing which of the three sources limits it. Segment widths
+are shares of the *variance*, not of sigma.
+
+**Why.** Every other scanning app shows you a model and leaves you to guess how much to
+trust it. Knowing a figure is ±1⅜″ and that measuring again will not improve it is more
+useful than the figure alone — it is the difference between a measurement and a number.
+Variance shares rather than sigma shares because independent errors add in quadrature: a
+bar drawn on sigma shows a 10 mm source and a 3 mm source as roughly 3:1 when the second
+contributes under a tenth of the doubt. Drawing it the easy way would systematically
+understate the dominant source, which is exactly the thing the bar exists to show.
+
+**Alternatives.** A single "confidence: high/medium/low" badge — rejected as uselessly
+vague, and it would hide the one actionable distinction. A number with no breakdown —
+rejected because the user cannot then tell a wall worth re-measuring from one that is as
+good as it will ever get.
+
+## D27 — Three renderers over one drawing, never three drawing functions
+
+**What.** `PlanDrawing` is a list of primitives in page coordinates. `SVGRenderer`,
+`PDFRenderer` and the app's `PlanCanvas` each walk it. The 3D preview hands SceneKit the
+USDZ exporter's own bytes rather than building its own geometry.
+
+**Why.** A plan on screen that disagreed with the exported PDF about where a wall is would
+be worse than having no plan on screen. Sharing the model but not the drawing code was the
+obvious cheaper option and is exactly how that drift starts.
+
+**Alternatives.** A SwiftUI-native plan view reading the model directly — rejected: it
+would have been less code today and a second source of truth forever.
+
+## D28 — `LengthFormatter` renamed to `DimensionFormatter`
+
+**What.** The core's formatter is now `DimensionFormatter`.
+
+**Why.** Foundation has a `LengthFormatter` class. On iOS the two are ambiguous at every
+use site inside a view, and the error message does not say so clearly.
+
+## D29 — `isNumber` is not a digit test
+
+**What.** Everywhere a character is tested before being fed to `Double(_:)` or into a USD
+prim name, the test is `isASCII && isNumber`.
+
+**Why.** Swift's `Character.isNumber` is true for "½", "²" and "٣". A UI test parsing
+"±1 ⅜″" silently read it as zero, because the fraction was consumed as a digit and then
+failed to convert. The same trap sat in the laser OCR parser, where it would have dropped a
+recoverable reading, and in the USD identifier sanitiser, where a room called "Bedroom ½"
+would have produced a prim name no reader will accept. The UI test found a real bug in
+production code, which is the argument for having written it.
