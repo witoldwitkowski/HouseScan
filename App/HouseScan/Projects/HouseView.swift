@@ -62,30 +62,29 @@ struct HouseView: View {
 
     private var houseList: some View {
         List {
+            // The hero is the drawing. A house is a thing you look at the shape of, and a
+            // measured plan is the most characteristic artefact this whole app exists to
+            // produce — so it opens the screen at full width, on trace paper, rather than
+            // sitting below a card of statistics.
             Section {
-                HouseSummaryCard()
+                HouseHero()
             }
-            .listRowBackground(Color.clear)
-            .listRowInsets(.init(top: 0, leading: Theme.Space.section,
-                                 bottom: Theme.Space.row, trailing: Theme.Space.section))
+            .listRowBackground(Theme.paper)
+            .listRowSeparator(.hidden)
+            .listRowInsets(.init(top: 0, leading: 0, bottom: 0, trailing: 0))
 
             ForEach(model.display.levels) { level in
                 Section {
-                    NavigationLink(value: level.id) {
-                        LevelPlanThumbnail(level: level)
-                    }
-                    .listRowInsets(.init(top: Theme.Space.snug,
-                                         leading: Theme.Space.row,
-                                         bottom: Theme.Space.snug,
-                                         trailing: Theme.Space.row))
-
                     ForEach(level.rooms) { room in
                         NavigationLink(value: room.id) {
                             RoomSummaryRow(room: room, level: level)
                         }
+                        .bookRow()
                     }
                 } header: {
                     LevelHeader(level: level)
+                        .listRowInsets(.init(top: 0, leading: Theme.Space.section,
+                                             bottom: 0, trailing: Theme.Space.section))
                 } footer: {
                     if let report = model.report(for: level), !report.converged {
                         Explanation(
@@ -98,13 +97,21 @@ struct HouseView: View {
             }
 
             if !model.display.verticalConnections.isEmpty {
-                Section("Between levels") {
+                Section {
                     ForEach(model.display.verticalConnections) { connection in
                         VerticalConnectionRow(connection: connection)
+                            .bookRow()
                     }
+                } header: {
+                    SectionHead("Between levels")
+                        .listRowInsets(.init(top: 0, leading: Theme.Space.section,
+                                             bottom: 0, trailing: Theme.Space.section))
                 }
             }
         }
+        .listStyle(.plain)
+        .listSectionSpacing(0)
+        .fieldBook()
         .navigationDestination(for: LevelID.self) { id in
             if let level = model.display.levels.first(where: { $0.id == id }) {
                 LevelPlanView(level: level)
@@ -129,6 +136,141 @@ struct ScanRequest: Identifiable, Hashable {
 // MARK: - Summary
 
 /// The headline answer: how big is it, and how well is it known.
+/// The house, as the set of drawings it is.
+///
+/// A house is a thing you know the shape of, so the screen opens on the shape: the levels
+/// as a set of plans you page through on trace paper, the way you would turn over the
+/// sheets. Underneath, the three facts that qualify them, lettered in cells the way a
+/// drawing's title block letters them. Everything below is a way into the detail.
+private struct HouseHero: View {
+    @Environment(AppModel.self) private var model
+    @State private var shown: LevelID?
+
+    private var floorArea: Double {
+        model.display.levels
+            .flatMap(\.rooms)
+            .filter(\.hasFloorSlab)
+            .reduce(0) { $0 + $1.floorAreaSquareMetres }
+    }
+
+    private var roomCount: Int { model.display.levels.reduce(0) { $0 + $1.rooms.count } }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if !model.display.levels.isEmpty {
+                TabView(selection: $shown) {
+                    ForEach(model.display.levels) { level in
+                        NavigationLink(value: level.id) {
+                            sheet(for: level)
+                        }
+                        .buttonStyle(.plain)
+                        .tag(Optional(level.id))
+                    }
+                }
+                // No page dots: the sheet is lettered instead, the way a drawing set
+                // numbers its sheets, and the dots landed on top of that lettering.
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                .frame(height: 262)
+                .background(Theme.vellum)
+                .onAppear {
+                    // Open on the datum, which is the storey a house is identified by.
+                    shown = shown
+                        ?? (model.display.levels.first { $0.elevation == 0 }
+                            ?? model.display.levels.first)?.id
+                }
+            }
+
+            Rectangle().fill(Theme.ruleStrong).frame(height: Theme.Weight.rule)
+
+            titleBlock
+                .padding(.horizontal, Theme.Space.section)
+                .padding(.vertical, Theme.Space.row)
+        }
+    }
+
+    private func sheetNumber(of level: Level) -> Int? {
+        model.display.levels.firstIndex { $0.id == level.id }.map { $0 + 1 }
+    }
+
+    /// One sheet in the set: the drawing, with its level lettered under it.
+    private func sheet(for level: Level) -> some View {
+        VStack(spacing: Theme.Space.tight) {
+            PlanCanvas(
+                drawing: FloorPlanExporter().drawing(
+                    for: level, project: model.display, includeTitleBlock: false
+                ),
+                padding: 14
+            )
+            .frame(maxHeight: .infinity)
+
+            HStack(spacing: Theme.Space.snug) {
+                Text(level.name)
+                if model.display.levels.count > 1, let n = sheetNumber(of: level) {
+                    Text("·")
+                    Text("sheet \(n) of \(model.display.levels.count)")
+                        .dimensionFigures()
+                }
+            }
+            .font(Theme.Face.caption)
+            // Fixed, not `.secondary`: this sits on the drawing's own light sheet, which
+            // stays light in the dark, so a system foreground would disappear on it.
+            .foregroundStyle(Theme.vellumInk.opacity(0.65))
+            .padding(.bottom, Theme.Space.row)
+        }
+    }
+
+    /// Laid out the way a drawing's title block is: facts in cells, divided by rules.
+    private var titleBlock: some View {
+        HStack(alignment: .top, spacing: Theme.Space.section) {
+            cell("Floor area", String(format: "%.0f sq ft", floorArea * 10.7639),
+                 String(format: "%.0f m²", floorArea))
+
+            Rectangle().fill(Theme.rule).frame(width: Theme.Weight.hairline, height: 34)
+
+            cell("Rooms", "\(roomCount)",
+                 "on \(model.display.levels.count) level"
+                 + (model.display.levels.count == 1 ? "" : "s"))
+
+            Rectangle().fill(Theme.rule).frame(width: Theme.Weight.hairline, height: 34)
+
+            if let worst = model.worstTolerance {
+                cell("Known to",
+                     "±" + DimensionFormatter.standard.tolerance(worst,
+                                                                 includeMetric: false),
+                     "at worst", colour: toleranceColour)
+            } else if model.isSolving {
+                cell("Known to", "—", "working")
+            }
+
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// Orange only when there is something to do about it. See `AccuracyView`.
+    private var toleranceColour: Color {
+        if model.meetsTarget { return .primary }
+        return model.needingReadings.isEmpty ? Theme.building : Theme.needsWork
+    }
+
+    private func cell(
+        _ label: String, _ value: String, _ note: String, colour: Color = .primary
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(label)
+                .font(Theme.Face.caption)
+                .foregroundStyle(.secondary)
+            Text(value)
+                .font(Theme.Face.figure)
+                .dimensionFigures()
+                .foregroundStyle(colour)
+            Text(note)
+                .font(Theme.Face.caption)
+                .dimensionFigures()
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
 private struct HouseSummaryCard: View {
     @Environment(AppModel.self) private var model
 
@@ -212,17 +354,14 @@ private struct LevelHeader: View {
     let level: Level
 
     var body: some View {
-        HStack {
-            Text(level.name)
-            Spacer()
-            // Relative to the first floor, which is where a survey's datum belongs.
-            Text(level.elevation == 0
-                 ? "datum"
-                 : DimensionFormatter.standard.prose(abs(level.elevation))
-                   + (level.elevation < 0 ? " below" : " above"))
-                .dimensionFigures()
-                .foregroundStyle(.tertiary)
-        }
+        // Relative to the first floor, which is where a survey's datum belongs.
+        SectionHead(
+            level.name,
+            trailing: level.elevation == 0
+                ? "datum"
+                : DimensionFormatter.standard.prose(abs(level.elevation))
+                  + (level.elevation < 0 ? " below" : " above")
+        )
     }
 }
 
@@ -242,7 +381,7 @@ private struct RoomSummaryRow: View {
         HStack(spacing: Theme.Space.row) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(room.name)
-                    .font(.body)
+                    .font(Theme.Face.row)
                 HStack(spacing: Theme.Space.snug) {
                     Text(String(format: "%.0f sq ft", room.floorAreaSquareMetres * 10.7639))
                         .dimensionFigures()
@@ -252,16 +391,22 @@ private struct RoomSummaryRow: View {
                             .foregroundStyle(Theme.building)
                     }
                 }
-                .font(.caption)
+                .font(Theme.Face.caption)
                 .foregroundStyle(.secondary)
             }
 
             Spacer(minLength: Theme.Space.snug)
 
+            // Colour goes to what needs doing. A finished room gets a tick and nothing
+            // else: a bright chip on every completed room would put the loudest thing on
+            // the screen next to the one state that asks nothing of you.
             if needing > 0 {
                 StatusChip(text: "\(needing) to measure", colour: Theme.needsWork)
             } else if !walls.isEmpty {
-                StatusChip(text: "complete", colour: Theme.onTarget)
+                Image(systemName: "checkmark")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.onTarget.opacity(0.75))
+                    .accessibilityLabel("complete")
             }
         }
         .padding(.vertical, 2)

@@ -57,14 +57,21 @@ struct ExportView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     Explanation(
                         "Exports are built from the corrected model, with every reading "
                         + "applied. Your original scans are never changed."
                     )
-                }
-                ForEach(Format.allCases) { format in
+                    .padding(.horizontal, Theme.Space.section)
+                    .padding(.bottom, Theme.Space.section)
+
+                    Rectangle()
+                        .fill(Theme.ruleStrong)
+                        .frame(height: Theme.Weight.rule)
+                        .padding(.horizontal, Theme.Space.section)
+
+                    ForEach(Array(Format.allCases.enumerated()), id: \.element) { i, format in
                     Button { export(format) } label: {
                         HStack(spacing: Theme.Space.row) {
                             Image(systemName: format.icon)
@@ -72,7 +79,9 @@ struct ExportView: View {
                                 .foregroundStyle(Theme.measured)
                                 .frame(width: 30)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(format.title).font(.body).foregroundStyle(.primary)
+                                Text(format.title)
+                                .font(Theme.Face.row)
+                                .foregroundStyle(.primary)
                                 Explanation(format.detail)
                             }
                             Spacer(minLength: Theme.Space.snug)
@@ -83,13 +92,26 @@ struct ExportView: View {
                                     .foregroundStyle(.tertiary)
                             }
                         }
-                        .padding(.vertical, Theme.Space.tight)
+                        .contentShape(.rect)
+                        .padding(.horizontal, Theme.Space.section)
+                        .padding(.vertical, Theme.Space.row + 2)
                     }
                     .buttonStyle(.plain)
                     .disabled(generating != nil || model.display.levels.isEmpty)
+
+                    if i < Format.allCases.count - 1 {
+                        Rectangle()
+                            .fill(Theme.rule)
+                            .frame(height: Theme.Weight.rule)
+                            .padding(.horizontal, Theme.Space.section)
+                    }
+                    }
                 }
+                .padding(.bottom, Theme.Space.chapter)
             }
+            .background(Theme.paper.ignoresSafeArea())
             .navigationTitle("Export")
+            .navigationBarTitleDisplayMode(.inline)
             .sheet(item: $shareItem) { item in
                 ShareSheet(url: item.url)
             }

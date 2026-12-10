@@ -12,11 +12,13 @@ struct ReviewView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section { spendSummary }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    spendSummary
+                        .padding(.horizontal, Theme.Space.section)
+                        .padding(.bottom, Theme.Space.section)
 
-                if !hasKey {
-                    Section {
+                    if !hasKey {
                         EmptyState(
                             icon: "key",
                             title: "No API key",
@@ -24,36 +26,54 @@ struct ReviewView: View {
                                 + "check your rooms for missed walls and mislabelled "
                                 + "openings. HouseScan works fully without one."
                         )
-                        .listRowBackground(Color.clear)
+                        .padding(.horizontal, Theme.Space.section)
                     }
-                }
 
-                if !model.ledger.entries.isEmpty {
-                    Section("What has been spent") {
-                        ForEach(model.ledger.entries.reversed()) { LedgerRow(entry: $0) }
+                    if !model.ledger.entries.isEmpty {
+                        SectionHead("What has been spent")
+                            .padding(.horizontal, Theme.Space.section)
+                        ForEach(model.ledger.entries.reversed()) { entry in
+                            LedgerRow(entry: entry)
+                                .padding(.horizontal, Theme.Space.section)
+                                .padding(.vertical, Theme.Space.row)
+                            rule()
+                        }
                     }
-                }
 
-                Section("Checks that run on this device") {
-                    ForEach(localChecks, id: \.title) { check in
+                    SectionHead("Checks that run on this device")
+                        .padding(.horizontal, Theme.Space.section)
+                    ForEach(Array(localChecks.enumerated()), id: \.element.title) { i, check in
                         VStack(alignment: .leading, spacing: Theme.Space.tight) {
-                            HStack {
+                            HStack(spacing: Theme.Space.snug) {
                                 Image(systemName: check.passed
-                                      ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                                      ? "checkmark.circle.fill"
+                                      : "exclamationmark.circle.fill")
                                     .foregroundStyle(check.passed ? Theme.onTarget
                                                                   : Theme.needsWork)
-                                Text(check.title).font(.subheadline)
-                                Spacer()
+                                Text(check.title).font(Theme.Face.row)
+                                Spacer(minLength: 0)
                             }
                             Explanation(check.detail)
                         }
-                        .padding(.vertical, 2)
+                        .padding(.horizontal, Theme.Space.section)
+                        .padding(.vertical, Theme.Space.row)
+                        if i < localChecks.count - 1 { rule() }
                     }
                 }
+                .padding(.bottom, Theme.Space.chapter)
             }
+            .background(Theme.paper.ignoresSafeArea())
             .navigationTitle("Review")
+            .navigationBarTitleDisplayMode(.inline)
             .task { hasKey = Keychain.hasAPIKey }
         }
+    }
+
+    private func rule() -> some View {
+        Rectangle()
+            .fill(Theme.rule)
+            .frame(height: Theme.Weight.rule)
+            .padding(.horizontal, Theme.Space.section)
     }
 
     private var spendSummary: some View {

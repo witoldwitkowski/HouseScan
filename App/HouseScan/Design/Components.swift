@@ -122,10 +122,10 @@ struct WallRow: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(showsRoom ? "\(accuracy.roomName) · \(accuracy.wallLabel)"
                                    : accuracy.wallLabel)
-                        .font(.subheadline)
+                        .font(Theme.Face.row)
                     Spacer(minLength: Theme.Space.snug)
                     Text(DimensionFormatter.standard.feetInches(accuracy.length))
-                        .font(.system(.subheadline, weight: .medium))
+                        .font(Theme.Face.figure)
                         .dimensionFigures()
                 }
                 HStack(alignment: .center, spacing: Theme.Space.snug) {
@@ -133,7 +133,8 @@ struct WallRow: View {
                         .frame(maxWidth: 120)
                     ToleranceLabel(
                         metres: accuracy.confidenceInterval95,
-                        meetsTarget: meetsTarget, compact: true
+                        meetsTarget: meetsTarget, compact: true,
+                        limit: accuracy.limitedBy
                     )
                     Spacer(minLength: 0)
                     Text(DimensionFormatter.standard.centimetres(accuracy.length))

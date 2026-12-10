@@ -18,10 +18,16 @@ struct AccuracyView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section { headline }
+            // A scroll view, not a List: this screen uses no list behaviour — no
+            // selection, no swipe actions, no editing — and a List insists on drawing its
+            // own surface under each section, which is the one thing a field book must
+            // not have. Owning the rules outright is less code than fighting for them.
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    headline
+                        .padding(.horizontal, Theme.Space.section)
+                        .padding(.bottom, Theme.Space.section)
 
-                Section {
                     Picker("Show", selection: Binding(
                         get: { scope ?? defaultScope },
                         set: { scope = $0 }
@@ -29,23 +35,43 @@ struct AccuracyView: View {
                         ForEach(Scope.allCases) { Text($0.rawValue).tag($0) }
                     }
                     .pickerStyle(.segmented)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(.init(top: 0, leading: 0, bottom: Theme.Space.snug,
-                                         trailing: 0))
-                }
+                    .padding(.horizontal, Theme.Space.section)
+                    .padding(.bottom, Theme.Space.row)
 
-                walls
+                    rule(Theme.ruleStrong)
 
-                if !model.conflicts.isEmpty {
-                    Section("Readings that disagree") {
-                        ForEach(model.conflicts) { ConflictRow(conflict: $0) }
+                    walls
+
+                    if !model.conflicts.isEmpty {
+                        SectionHead("Readings that disagree")
+                            .padding(.horizontal, Theme.Space.section)
+                        ForEach(model.conflicts) { conflict in
+                            ConflictRow(conflict: conflict)
+                                .padding(.horizontal, Theme.Space.section)
+                                .padding(.vertical, Theme.Space.row)
+                            rule(Theme.rule)
+                        }
                     }
-                }
 
-                Section("Where the doubt comes from") { SourcesExplainer() }
+                    SectionHead("Where the doubt comes from")
+                        .padding(.horizontal, Theme.Space.section)
+                    SourcesExplainer()
+                        .padding(.horizontal, Theme.Space.section)
+                        .padding(.vertical, Theme.Space.row)
+                }
+                .padding(.bottom, Theme.Space.chapter)
             }
+            .background(Theme.paper.ignoresSafeArea())
+            .navigationDestination(for: WallID.self) { id in
+                if let wall = model.accuracy(forWall: id) {
+                    WallDetailView(accuracy: wall)
+                }
+            }
+            // Inline, not large: the readout below is this screen's title in every sense,
+            // and a large nav title above it spends a third of the screen saying the same
+            // thing twice.
             .navigationTitle("Accuracy")
-            .navigationBarTitleDisplayMode(.large)
+            .navigationBarTitleDisplayMode(.inline)
         }
     }
 
@@ -67,7 +93,7 @@ struct AccuracyView: View {
                 HStack(alignment: .lastTextBaseline, spacing: Theme.Space.snug) {
                     Text("±" + DimensionFormatter.standard
                         .tolerance(worst, includeMetric: false))
-                        .font(.system(size: 42, weight: .medium))
+                        .font(Theme.Face.readout)
                         .dimensionFigures()
                         .foregroundStyle(headlineColour)
                     Text("at worst")
@@ -137,8 +163,8 @@ struct AccuracyView: View {
 
     @ViewBuilder
     private var walls: some View {
-        if shown.isEmpty {
-            Section {
+        Group {
+            if shown.isEmpty {
                 EmptyState(
                     icon: scope == .needsWork ? "checkmark.circle" : "building.2",
                     title: scope == .needsWork ? "Nothing left to measure"
@@ -148,24 +174,37 @@ struct AccuracyView: View {
                         : "Every wall here is still limited by its measurements rather than "
                           + "by how it was built."
                 )
-                .listRowBackground(Color.clear)
-            }
-        } else {
-            Section {
+            } else {
                 ForEach(shown) { wall in
                     NavigationLink(value: wall.wallID) {
-                        WallRow(accuracy: wall, target: model.target, showsRoom: true)
+                        HStack(spacing: Theme.Space.snug) {
+                            WallRow(accuracy: wall, target: model.target, showsRoom: true)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .contentShape(.rect)
                     }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, Theme.Space.section)
+                    .padding(.vertical, Theme.Space.row)
+
+                    rule(Theme.rule)
                 }
-            } footer: {
-                ErrorBudgetKey().padding(.top, Theme.Space.snug)
-            }
-            .navigationDestination(for: WallID.self) { id in
-                if let wall = model.accuracy(forWall: id) {
-                    WallDetailView(accuracy: wall)
-                }
+
+                ErrorBudgetKey()
+                    .padding(.horizontal, Theme.Space.section)
+                    .padding(.vertical, Theme.Space.row)
             }
         }
+    }
+
+    /// A drawn rule, inset the way a ruled page is.
+    private func rule(_ colour: Color) -> some View {
+        Rectangle()
+            .fill(colour)
+            .frame(height: Theme.Weight.rule)
+            .padding(.horizontal, Theme.Space.section)
     }
 }
 

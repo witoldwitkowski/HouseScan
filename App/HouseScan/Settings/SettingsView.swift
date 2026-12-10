@@ -20,6 +20,12 @@ struct SettingsView: View {
                 modelsSection
                 aboutSection
             }
+            // A Form, because these are settings and the system's own grouping is what
+            // anyone expects here — but on the app's paper rather than the system grey,
+            // so it belongs to the same book as everything else.
+            .scrollContentBackground(.hidden)
+            .background(Theme.paper.ignoresSafeArea())
+            .tint(Theme.measured)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -217,11 +223,22 @@ struct ReferenceEdgeSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Space.section) {
                 Text("Which end does your meter measure from?")
-                    .font(.title2.weight(.semibold))
+                    .font(Theme.Face.title)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, Theme.Space.section)
 
-                MeterEdgeDiagram(edge: .back)
-                    .frame(height: 100)
+                // The diagram is a drawing, so it is given a drawing's sheet and ruled off
+                // from the prose above and below it, the way a figure in a manual is.
+                VStack(spacing: 0) {
+                    Rectangle().fill(Theme.rule).frame(height: Theme.Weight.hairline)
+                    MeterEdgeDiagram(edge: .back)
+                        .frame(height: 104)
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, Theme.Space.section)
+                        .padding(.vertical, Theme.Space.section)
+                        .background(Theme.vellum)
+                    Rectangle().fill(Theme.rule).frame(height: Theme.Weight.hairline)
+                }
 
                 Explanation(
                     "Most meters measure from the back edge: you press the back against the "
@@ -230,6 +247,7 @@ struct ReferenceEdgeSheet: View {
                     + DimensionFormatter.standard.prose(model.settings.meterBodyLength)
                     + ", far more than anything else in this app."
                 )
+                .padding(.horizontal, Theme.Space.section)
 
                 VStack(spacing: Theme.Space.row) {
                     Button { confirm(.back) } label: {
@@ -244,21 +262,27 @@ struct ReferenceEdgeSheet: View {
                     }
                     .buttonStyle(.glass)
                 }
+                .padding(.horizontal, Theme.Space.section)
                 .padding(.top, Theme.Space.snug)
 
                 Explanation("You can change this later in Settings.")
+                    .padding(.horizontal, Theme.Space.section)
             }
-            .padding(Theme.Space.section)
-            .padding(.top, Theme.Space.row)
+            .padding(.vertical, Theme.Space.chapter)
         }
+        .background(Theme.paper.ignoresSafeArea())
+        // The sheet is presented outside the tab view, so it does not inherit its tint and
+        // the prominent button came out in stock iOS blue — the one piece of borrowed
+        // colour in the app, on the very first screen anyone sees.
+        .tint(Theme.measured)
         .presentationDetents([.large])
         .interactiveDismissDisabled()
     }
 
     private func edgeOption(_ title: String, _ detail: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.body.weight(.semibold))
-            Text(detail).font(.caption).lineLimit(nil)
+            Text(title).font(.system(size: 17, weight: .semibold))
+            Text(detail).font(Theme.Face.note).lineLimit(nil)
         }
         .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, alignment: .leading)

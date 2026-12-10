@@ -22,10 +22,48 @@ enum Theme {
     /// Limited by the building itself: as good as it will get.
     static let building = Color(red: 0.549, green: 0.435, blue: 0.325)
 
-    /// Paper, for anything that represents a drawing.
+    // MARK: Ground
+    //
+    // This app is a field book, not a settings screen, so it is set on paper rather than
+    // on the system's blue-grey. Two papers: a near-neutral stock for the book itself, and
+    // the warmer trace paper only where something is actually a drawing. Keeping them
+    // apart stops the whole app sliding into sepia, and means the drawings read as
+    // drawings — a different surface, laid on the page.
+
+    /// The book. Warm enough not to read as screen white, neutral enough not to read as
+    /// a period pastiche. In the dark it becomes the drafting table rather than the sheet.
+    static let paper = adaptive(
+        light: (0.969, 0.965, 0.957), dark: (0.086, 0.086, 0.082)
+    )
+    /// A sheet laid on the book: a raised surface, used sparingly.
+    static let sheet = adaptive(
+        light: (0.992, 0.990, 0.984), dark: (0.137, 0.137, 0.129)
+    )
+    /// Trace paper. Drawings only, and the one colour here that does **not** follow the
+    /// system appearance: a plan is printed in black ink, so a dark sheet makes its walls
+    /// vanish into the background. A drawing does not invert at night any more than a
+    /// photograph does — in the dark it simply reads as a sheet laid on the table.
     static let vellum = Color(red: 0.969, green: 0.957, blue: 0.925)
+    /// Lettering on a drawing, which is always on the light sheet above.
+    static let vellumInk = Color(red: 0.247, green: 0.231, blue: 0.204)
     /// Drafting lead.
-    static let ink = Color(red: 0.082, green: 0.125, blue: 0.169)
+    static let ink = adaptive(
+        light: (0.082, 0.125, 0.169), dark: (0.898, 0.894, 0.878)
+    )
+
+    /// Between entries.
+    static let rule = ink.opacity(0.13)
+    /// Under a section head. A drawing carries hierarchy in line weight, not in boxes.
+    static let ruleStrong = ink.opacity(0.30)
+
+    private static func adaptive(
+        light: (Double, Double, Double), dark: (Double, Double, Double)
+    ) -> Color {
+        Color(UIColor { trait in
+            let c = trait.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: c.0, green: c.1, blue: c.2, alpha: 1)
+        })
+    }
 
     /// The colour that answers "what is holding this wall back?".
     static func limitColour(_ limit: WallAccuracy.AccuracyLimit) -> Color {
@@ -62,6 +100,91 @@ enum Theme {
         static let card: CGFloat = 14
         static let chip: CGFloat = 7
         static let bar: CGFloat = 3
+    }
+
+    /// Line weights, in points, as a drawing would letter them.
+    enum Weight {
+        static let hairline: CGFloat = 0.5
+        static let rule: CGFloat = 1
+        static let heavy: CGFloat = 1.75
+    }
+
+    // MARK: Type
+    //
+    // One family. Technical lettering is a sans — ISO 3098 is a sans, and so is every
+    // title block ever drawn — so a serif display face would be wrong here, however
+    // handsome. The scale does the work instead: a readout, a title, a row, a note, and
+    // one quiet label. Five sizes, and nothing between them.
+
+    enum Face {
+        /// The figure a screen is about. An instrument readout.
+        static let readout = Font.system(size: 44, weight: .medium)
+        /// A screen's name.
+        static let title = Font.system(size: 27, weight: .semibold)
+        /// A section's name. Sentence case: a drawing letters its notes, it does not shout.
+        static let section = Font.system(size: 13, weight: .semibold)
+        /// An entry in the book.
+        static let row = Font.system(size: 16)
+        /// A figure in a column.
+        static let figure = Font.system(size: 16, weight: .medium)
+        /// A note under an entry.
+        static let note = Font.system(size: 13)
+        /// The smallest thing that still has to be read.
+        static let caption = Font.system(size: 11)
+    }
+}
+
+// MARK: - The book
+
+extension View {
+    /// Sets a screen on paper, and takes the system's grey away.
+    func fieldBook() -> some View {
+        scrollContentBackground(.hidden)
+            .background(Theme.paper.ignoresSafeArea())
+    }
+
+    /// An entry in the book: full width, ruled off from the next, never boxed.
+    func bookRow(inset: CGFloat = Theme.Space.section) -> some View {
+        // Painted rather than cleared: a cleared row still shows the list's own surface
+        // through it, which is white, and the whole point here is that it is paper.
+        listRowBackground(Theme.paper)
+            .listRowSeparatorTint(Theme.rule)
+            .listRowInsets(.init(top: Theme.Space.row, leading: inset,
+                                 bottom: Theme.Space.row, trailing: inset))
+    }
+}
+
+/// A section's name, with the heavier rule a drawing puts under a heading.
+struct SectionHead: View {
+    let text: String
+    var trailing: String?
+
+    init(_ text: String, trailing: String? = nil) {
+        self.text = text
+        self.trailing = trailing
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.tight + 2) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(text)
+                    .font(Theme.Face.section)
+                    .foregroundStyle(.primary)
+                if let trailing {
+                    Spacer(minLength: Theme.Space.row)
+                    Text(trailing)
+                        .font(Theme.Face.caption)
+                        .dimensionFigures()
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Rectangle()
+                .fill(Theme.ruleStrong)
+                .frame(height: Theme.Weight.rule)
+        }
+        .textCase(nil)
+        .padding(.top, Theme.Space.chapter)
+        .padding(.bottom, Theme.Space.tight)
     }
 }
 
@@ -136,12 +259,28 @@ struct ToleranceLabel: View {
     let metres: Double
     var meetsTarget: Bool = true
     var compact: Bool = false
+    /// What is holding this dimension back, when anything is.
+    ///
+    /// Orange is the app's word for "go and do something about this", so a figure that
+    /// misses the target only earns it when measuring would actually help. A wall the
+    /// building itself limits is lettered in the building's own colour instead.
+    var limit: WallAccuracy.AccuracyLimit?
+
+    private var colour: Color {
+        if meetsTarget { return .secondary }
+        // Coloured by whether anything can be done, not by the three-way breakdown: a
+        // wall the phone and the building limit together is still a wall worth measuring,
+        // and lettering it slate would read as "no action" when the opposite is true. The
+        // hairline beside the row keeps the full distinction.
+        guard let limit else { return Theme.needsWork }
+        return limit == .construction ? Theme.building : Theme.needsWork
+    }
 
     var body: some View {
         Text("±" + DimensionFormatter.standard.tolerance(metres, includeMetric: false))
             .font(.system(compact ? .caption : .subheadline, weight: .medium))
             .dimensionFigures()
-            .foregroundStyle(meetsTarget ? Color.secondary : Theme.needsWork)
+            .foregroundStyle(colour)
             .accessibilityLabel(
                 "plus or minus \(DimensionFormatter.standard.tolerance(metres))"
             )

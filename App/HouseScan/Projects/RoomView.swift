@@ -8,65 +8,106 @@ struct RoomView: View {
     let level: Level
     @State private var measuring: HouseScanCore.Measurement?
 
+    private func rule() -> some View {
+        Rectangle()
+            .fill(Theme.rule)
+            .frame(height: Theme.Weight.rule)
+            .padding(.horizontal, Theme.Space.section)
+    }
+
     private var walls: [WallAccuracy] { model.accuracy(forRoom: room) }
     private var outstanding: [HouseScanCore.Measurement] {
         room.measurements.filter { $0.status == .pending }.sorted { $0.priority > $1.priority }
     }
 
     var body: some View {
-        List {
-            Section { dimensions }
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                // The room's own title block, ruled off from the schedules below it.
+                dimensions
+                    .padding(.horizontal, Theme.Space.section)
+                    .padding(.top, Theme.Space.snug)
+                    .padding(.bottom, Theme.Space.row)
+                Rectangle()
+                    .fill(Theme.ruleStrong)
+                    .frame(height: Theme.Weight.rule)
+                    .padding(.horizontal, Theme.Space.section)
 
-            if !outstanding.isEmpty {
-                Section {
+                if !outstanding.isEmpty {
+                    SectionHead("Still to measure")
+                        .padding(.horizontal, Theme.Space.section)
                     ForEach(outstanding) { measurement in
                         Button { measuring = measurement } label: {
                             PendingMeasurementRow(measurement: measurement)
+                                .contentShape(.rect)
+                                .padding(.horizontal, Theme.Space.section)
+                                .padding(.vertical, Theme.Space.row)
                         }
                         .buttonStyle(.plain)
+                        rule()
                     }
-                } header: {
-                    Text("Still to measure")
-                } footer: {
                     Explanation("Point your laser at each target and photograph the "
                                 + "display. HouseScan reads the number for you.")
+                        .padding(.horizontal, Theme.Space.section)
+                        .padding(.vertical, Theme.Space.row)
                 }
-            }
 
-            Section {
+                SectionHead("Walls")
+                    .padding(.horizontal, Theme.Space.section)
                 ForEach(walls) { wall in
                     NavigationLink(value: wall.wallID) {
-                        WallRow(accuracy: wall, target: model.target)
+                        HStack(spacing: Theme.Space.snug) {
+                            WallRow(accuracy: wall, target: model.target)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .contentShape(.rect)
+                        .padding(.horizontal, Theme.Space.section)
+                        .padding(.vertical, Theme.Space.row)
+                    }
+                    .buttonStyle(.plain)
+                    rule()
+                }
+                if !walls.isEmpty {
+                    ErrorBudgetKey()
+                        .padding(.horizontal, Theme.Space.section)
+                        .padding(.vertical, Theme.Space.row)
+                }
+
+                if !room.openings.isEmpty {
+                    SectionHead("Doors and windows")
+                        .padding(.horizontal, Theme.Space.section)
+                    ForEach(Array(room.openings.enumerated()), id: \.element.id) { i, o in
+                        OpeningRow(opening: o)
+                            .padding(.horizontal, Theme.Space.section)
+                            .padding(.vertical, Theme.Space.row)
+                        if i < room.openings.count - 1 { rule() }
                     }
                 }
-            } header: {
-                Text("Walls")
-            } footer: {
-                if !walls.isEmpty { ErrorBudgetKey().padding(.top, Theme.Space.snug) }
-            }
 
-            if !room.openings.isEmpty {
-                Section("Doors and windows") {
-                    ForEach(room.openings) { OpeningRow(opening: $0) }
-                }
-            }
-
-            if !room.furniture.isEmpty {
-                Section("Furniture") {
-                    ForEach(room.furniture) { item in
+                if !room.furniture.isEmpty {
+                    SectionHead("Furniture")
+                        .padding(.horizontal, Theme.Space.section)
+                    ForEach(Array(room.furniture.enumerated()), id: \.element.id) { i, item in
                         HStack {
-                            Text(item.category.capitalized)
+                            Text(item.category.capitalized).font(Theme.Face.row)
                             Spacer()
                             Text(DimensionFormatter.standard
                                 .bothCompact(item.dimensions.x) + " wide")
-                                .font(.caption)
+                                .font(Theme.Face.caption)
                                 .dimensionFigures()
                                 .foregroundStyle(.secondary)
                         }
+                        .padding(.horizontal, Theme.Space.section)
+                        .padding(.vertical, Theme.Space.row)
+                        if i < room.furniture.count - 1 { rule() }
                     }
                 }
             }
+            .padding(.bottom, Theme.Space.chapter)
         }
+        .background(Theme.paper.ignoresSafeArea())
         .navigationTitle(room.name)
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(for: WallID.self) { id in

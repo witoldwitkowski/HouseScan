@@ -533,3 +533,73 @@ failed to convert. The same trap sat in the laser OCR parser, where it would hav
 recoverable reading, and in the USD identifier sanitiser, where a room called "Bedroom ½"
 would have produced a prim name no reader will accept. The UI test found a real bug in
 production code, which is the argument for having written it.
+
+## D30 — The app is a field book, not a settings screen
+
+**What.** The app is set on paper rather than the system's blue-grey, and its structure is
+carried by ruled lines rather than by cards. `Theme.paper` grounds every screen;
+`Theme.vellum` is reserved for drawings. Sections are a name over a heavier rule; entries
+are full-width rows separated by hairlines. No container has a border or a shadow.
+
+**Why.** The first version was default SwiftUI with a considered palette bolted on: inset
+grouped lists, white rounded cards at one radius, iOS grey behind everything. It was
+competent and it was anonymous — nothing about it said the subject was measured drawings.
+A drawing encodes hierarchy in **line weight**, so using rule weight for hierarchy is both
+distinctive and literally correct for the trade. It also removes a whole class of visual
+noise: five identical rounded rectangles per screen became five entries on a page.
+
+**No serif anywhere**, despite the paper ground inviting one: technical lettering is a sans
+(ISO 3098, and every title block ever drawn), so a serif display face would be wrong for
+the subject. The type scale does the work instead — a readout, a title, a section name, a
+row, a note, a caption, and nothing between them.
+
+**Alternatives.** Keeping the card chrome and only adjusting colour — rejected as the thing
+that made it anonymous in the first place. A blueprint-dark ground throughout — rejected:
+the content is dense numeric tables, which want a light ground, and the plans are black
+ink.
+
+## D31 — Colour marks what you can act on, never what is merely true
+
+**What.** Survey orange means, and only means, "measuring this would help". A wall that
+misses the target because the building itself limits it is lettered in the building's
+brown, not in orange — including the whole-house figure at the top of the Accuracy screen.
+A finished room gets a tick, not a green chip.
+
+**Why.** Three separate places had got this backwards. The house headline was orange while
+the sentence beneath it said "4 are as good as they can get", so the colour contradicted
+the words. Every completed room carried a saturated green chip, which put the loudest mark
+on the screen next to the one state that asks nothing of the reader. And each wall row's
+tolerance was orange whenever it missed target, regardless of whether a reading could do
+anything about it.
+
+**Alternatives.** Colouring the tolerance by the full three-way breakdown — rejected: a
+wall limited by the phone *and* the building is still worth measuring, and lettering it
+slate would read as "no action" when the opposite is true. The hairline beside each row
+keeps the three-way distinction; the figure answers the simpler question.
+
+## D32 — The drawing is the hero, and it does not invert at night
+
+**What.** The House tab opens on the level plans as a set of sheets you page through on
+trace paper, with a title block of three facts beneath. `Theme.vellum` is the one colour
+in the app that does not follow the system appearance.
+
+**Why.** The screen used to open with a big number, a small label and supporting stats,
+which is the most generic hero there is and says nothing about the subject. A house is a
+thing you know the shape of. Making the plan adaptive looked right for about a minute and
+then made the walls vanish: a plan is drawn in black ink, so a dark sheet erases it. A
+drawing does not invert at night any more than a photograph does — in the dark it reads as
+a lit sheet laid on the table, which is both correct and better-looking than the
+alternative.
+
+## D33 — A scroll view where a List was fought
+
+**What.** Accuracy, Review, Export and the room detail are `ScrollView` + `LazyVStack`,
+not `List`.
+
+**Why.** None of them uses list behaviour — no selection, no swipe actions, no editing —
+and `List` insists on drawing its own surface under each section, which is the one thing a
+field book must not have. Three attempts to clear it (`listRowBackground(.clear)`,
+`scrollContentBackground(.hidden)`, painting the row) each fixed part of the screen and
+left a white band under the rest. Owning the rules outright turned out to be less code than
+fighting for them, and the result is exact. The House tab stays a `List`, because its
+sections and headers do earn it.
