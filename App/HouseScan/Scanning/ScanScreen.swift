@@ -109,12 +109,8 @@ struct ScanScreen: View {
 
     #if canImport(RoomPlan)
     private var scanner: some View {
-        ZStack(alignment: .bottom) {
-            RoomCaptureContainer(controller: controller).ignoresSafeArea()
-            controls
-        }
-
-
+        // The controls belong to the screen, not to the camera view: see `controls`.
+        RoomCaptureContainer(controller: controller).ignoresSafeArea()
     }
 
     /// The functional layer: controls floating over the camera, so they are glass.

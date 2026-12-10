@@ -8,6 +8,8 @@ struct SettingsView: View {
     @State private var apiKey: String = ""
     @State private var keyStatus: KeyStatus = .unknown
     @State private var showingKeyField = false
+    @State private var checking = false
+    @State private var keyCheck: String?
 
     enum KeyStatus { case unknown, present, absent }
 
@@ -192,11 +194,24 @@ struct SettingsView: View {
                     showingKeyField = true
                 }
                 if keyStatus == .present {
+                    // A key that is merely *stored* tells you nothing. The one time it
+                    // matters is in a room with the phone held up, which is the worst
+                    // moment to discover it was pasted wrong.
+                    Button(checking ? "Checking…" : "Check key") { checkKey() }
+                        .disabled(checking)
                     Button("Remove key", role: .destructive) {
                         try? Keychain.deleteAPIKey()
+                        keyCheck = nil
                         refreshKeyStatus()
                     }
                 }
+            }
+
+            if let keyCheck {
+                Text(keyCheck)
+                    .font(Theme.Face.note)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             if let budget = model.settings.budgetUSD {
@@ -235,7 +250,24 @@ struct SettingsView: View {
         try? Keychain.setAPIKey(apiKey)
         apiKey = ""
         showingKeyField = false
+        keyCheck = nil
         refreshKeyStatus()
+    }
+
+    /// Asks OpenRouter for the model list: the cheapest call that proves the key works.
+    private func checkKey() {
+        checking = true
+        keyCheck = nil
+        Task {
+            let client = OpenRouterClient { try? Keychain.apiKey() }
+            do {
+                let catalogue = try await client.listModels()
+                keyCheck = "The key works. \(catalogue.models.count) models available."
+            } catch {
+                keyCheck = InventoryService.explain(error)
+            }
+            checking = false
+        }
     }
 }
 

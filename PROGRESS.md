@@ -255,3 +255,19 @@ tests cover it: the sheet opens and can keep the room, and a dismissed sheet lea
 back. Both fail against the previous build.
 
 Tests: 215 unit, 19 UI.
+
+## Phase 12 — Two buttons, and a key that never worked
+
+From the first real scan of a real room:
+
+- **Two "Finish this room" buttons.** Moving the controls to the screen in Phase 11 left the
+  originals in the camera view: the edit that was meant to remove them silently matched
+  nothing, and nothing asserted that it had. Both copies rendered.
+- **`HTTP 401 Missing Authentication header`**, printed raw into the captured-room sheet.
+  A recorded-request test proved the client sends `Authorization: Bearer …` to the right
+  URL, so the stored key itself was bad. Settings now has "Check key", a pasted "Bearer "
+  prefix is stripped on save, and 401/402 are sentences that say where to fix it and that
+  the measurements are unaffected.
+- **"LivingRoom".** RoomPlan's labels are camel case; the cleaner only split on spaces.
+
+Tests: 218 unit, 19 UI.

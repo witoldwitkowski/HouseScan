@@ -760,3 +760,22 @@ run on a simulator and that screen had no path a test could reach. Every other p
 app is exercised against synthetic rooms; the one screen that was not is the one that
 shipped broken twice. The flag only injects a fixture: the capture itself is still
 device-only, and still on the device checklist.
+
+## D46 — A key you can check before you need it
+
+**What.** Settings has a "Check key" button that calls OpenRouter's model list. A pasted
+"Bearer " prefix is stripped when the key is saved. A 401 or 402 during a scan is reported
+as a sentence naming where to fix it, not as the response body.
+
+**Why.** A stored key proved nothing. The first time this one was exercised, the answer was
+`HTTP 401 {"error":{"message":"Missing Authentication header"}}` printed into the
+captured-room sheet, in a room, with the phone held up. The client was never at fault —
+a test that records the outgoing request confirms the bearer header is sent — so the stored
+key was wrong, and the only moment that could be discovered was the worst one.
+
+"Bearer " is stripped because copying a key out of documentation routinely brings it along,
+which yields `Bearer Bearer sk-…` and a 401 that reads as a *missing* header rather than a
+malformed one. That is a trap worth absorbing silently.
+
+Every message of this kind now ends by saying the scan and its measurements are unaffected.
+A failed name suggestion must never read as a failed survey.

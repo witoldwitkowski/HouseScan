@@ -74,6 +74,16 @@ struct InventoryService {
 
     static func explain(_ error: Error) -> String {
         if let routerError = error as? OpenRouterError {
+            // A raw body helps nobody standing in a room with a phone held up. 401 has
+            // exactly one cause worth saying out loud, and exactly one place to fix it.
+            if case .http(let status, _) = routerError, status == 401 {
+                return "OpenRouter rejected the key. Check it in Settings — "
+                    + "the scan and its measurements are unaffected."
+            }
+            if case .http(let status, _) = routerError, status == 402 {
+                return "The OpenRouter account is out of credit. "
+                    + "The scan and its measurements are unaffected."
+            }
             return routerError.localizedDescription
         }
         if (error as? URLError)?.code == .notConnectedToInternet {

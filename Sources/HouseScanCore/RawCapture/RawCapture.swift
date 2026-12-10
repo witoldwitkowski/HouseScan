@@ -224,9 +224,17 @@ public struct RawRoomSnapshot: Codable, Sendable, Identifiable {
     /// section has been split, "bathroom_2".
     public func suggestedRoomName(existing: Int) -> String {
         guard let label = sectionLabel else { return "Room \(existing + 1)" }
-        let cleaned = label
-            .replacingOccurrences(of: "_", with: " ")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        // RoomPlan's labels are camel case — "livingRoom", "diningRoom" — so the word
+        // boundary has to be restored before capitalising, or the field book reads
+        // "LivingRoom".
+        var spaced = ""
+        for character in label.replacingOccurrences(of: "_", with: " ") {
+            if character.isUppercase, let last = spaced.last, last.isLowercase {
+                spaced.append(" ")
+            }
+            spaced.append(character)
+        }
+        let cleaned = spaced.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleaned.isEmpty else { return "Room \(existing + 1)" }
         return cleaned
             .split(separator: " ")

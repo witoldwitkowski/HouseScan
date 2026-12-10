@@ -28,7 +28,13 @@ enum Keychain {
     }
 
     static func setAPIKey(_ key: String) throws {
-        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Copying a key out of documentation very often brings "Bearer " with it, which
+        // produces "Bearer Bearer sk-..." and a 401 that reads as a missing header.
+        var trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.lowercased().hasPrefix("bearer ") {
+            trimmed = String(trimmed.dropFirst("bearer ".count))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
         guard let data = trimmed.data(using: .utf8), !trimmed.isEmpty else {
             try deleteAPIKey()
             return

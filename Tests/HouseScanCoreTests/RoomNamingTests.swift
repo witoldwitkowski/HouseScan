@@ -28,4 +28,14 @@ struct RoomNamingTests {
         // Whitespace is not a name: a label of spaces must not produce a room called " ".
         #expect(snapshot(label: "   ").suggestedRoomName(existing: 1) == "Room 2")
     }
+
+    @Test("camel case section labels become readable names")
+    func camelCaseLabelsAreSplit() {
+        // RoomPlan hands back "livingRoom", not "Living Room". A real scan put
+        // "LivingRoom" at the top of the sheet.
+        #expect(snapshot(label: "livingRoom").suggestedRoomName(existing: 0) == "Living Room")
+        #expect(snapshot(label: "diningRoom").suggestedRoomName(existing: 0) == "Dining Room")
+        #expect(snapshot(label: "kitchen").suggestedRoomName(existing: 0) == "Kitchen")
+        #expect(snapshot(label: "bathroom").suggestedRoomName(existing: 0) == "Bathroom")
+    }
 }
