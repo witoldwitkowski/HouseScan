@@ -73,3 +73,39 @@ validate-sh3d: samples tools/sh3d-classes/Validate.class
 .PHONY: check
 check: test validate-sh3d
 	@echo "all checks passed"
+
+# --- Device install -----------------------------------------------------------
+#
+# Xcode's Run button hides the reason an install failed. These print it.
+
+.PHONY: team device-check device
+
+## make team TEAM=XXXXXXXXXX  — set your Apple Developer team, kept out of git.
+team:
+	@test -n "$(TEAM)" || { echo "usage: make team TEAM=XXXXXXXXXX"; exit 1; }
+	@mkdir -p Config
+	@printf '// Your Apple Developer team. Git-ignored: an account identifier, not code.\nDEVELOPMENT_TEAM = %s\n' "$(TEAM)" > Config/Local.xcconfig
+	@echo "set DEVELOPMENT_TEAM=$(TEAM) in Config/Local.xcconfig"
+
+## Why won't it install? Checks the things Xcode stays quiet about.
+device-check:
+	@echo "== Xcode =="; xcodebuild -version | head -1
+	@echo "== developer disk image shipped with it =="; \
+	  /usr/libexec/PlistBuddy -c 'Print :ProductBuildVersion' \
+	    /Library/Developer/DeveloperDiskImages/iOS_DDI/version.plist 2>/dev/null \
+	    || echo "none found"
+	@echo "== devices =="; xcrun devicectl list devices 2>/dev/null | grep physical || true
+	@echo
+	@echo "If a device's iOS is NEWER than the disk image build above, Xcode cannot"
+	@echo "install to it: the build will succeed and nothing will reach the phone."
+	@echo "Install the Xcode that matches that iOS. Also check the phone has"
+	@echo "Settings > Privacy & Security > Developer Mode turned on."
+
+## make device DEVICE=<udid>  — build and install, printing the real error if it fails.
+device:
+	@test -n "$(DEVICE)" || { echo "usage: make device DEVICE=<udid>   (see: make device-check)"; exit 1; }
+	xcodebuild -project HouseScan.xcodeproj -scheme HouseScan \
+	  -destination "id=$(DEVICE)" -configuration Debug \
+	  -derivedDataPath .build/dd-device build
+	xcrun devicectl device install app --device "$(DEVICE)" \
+	  .build/dd-device/Build/Products/Debug-iphoneos/HouseScan.app

@@ -15,8 +15,13 @@ settings:
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
     ENABLE_USER_SCRIPT_SANDBOXING: YES
-    DEVELOPMENT_TEAM: ""
-    CODE_SIGN_STYLE: Automatic
+
+# Signing comes from Config/Signing.xcconfig, which includes the git-ignored
+# Config/Local.xcconfig. Setting DEVELOPMENT_TEAM here instead would mean every
+# `xcodegen generate` wiped whatever you had chosen in Xcode.
+configFiles:
+  Debug: Config/Signing.xcconfig
+  Release: Config/Signing.xcconfig
 
 targets:
   HouseScan:
