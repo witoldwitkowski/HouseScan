@@ -158,3 +158,26 @@ Room photos and the manual doorway-match fallback for relocalisation are not bui
 
 **Known gaps.** RoomPlan scanning itself is compile-checked only; it needs a LiDAR iPhone.
 The device checklist is in `FINAL_REPORT.md` §6.
+
+## Phase 8 — Houses
+
+The app managed one house. `DocumentStore` always handled many, but no screen did, so a
+second survey was unreachable and the built-in sample was being saved to iCloud Drive as
+though it were the user's own.
+
+- `HousesView`: the index of surveys — create, switch, rename, delete, with the open one
+  ticked. Deleting says what it destroys and refuses the open house.
+- `Project.isSample`, so the fixture declares itself and is never persisted.
+- Scanning from the sample starts a real house first, rather than attaching the first real
+  room to a fixture that is discarded on quit.
+- `DocumentStore.save` moves a renamed package instead of forking it; `availableName`
+  stops two houses with one name overwriting each other.
+- `GENERATE_INFOPLIST_FILE` on the UI test target, which only began signing for real once
+  `DEVELOPMENT_TEAM` was no longer empty.
+
+Tests: 200 unit, 17 UI (three new, covering the sample notice, creating a house, and the
+index). Verified on an iPhone 16 Pro Max running iOS 27.3.
+
+**Known gap.** A sample house saved by an earlier build is still on disk from before the
+fix. It appears in the index and can be deleted there; nothing migrates it automatically,
+because no rule for recognising it could be made tight enough to be safe around real work.

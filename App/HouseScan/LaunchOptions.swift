@@ -10,6 +10,7 @@ struct LaunchOptions: Sendable {
     var tab: Tab = .house
     var roomName: String?
     var openSettings = false
+    var openHouses = false
     var openPlanForLevel: String?
     var confirmReferenceEdge = false
     var stripMeasurements = false
@@ -37,6 +38,7 @@ struct LaunchOptions: Sendable {
         roomName = value(after: "--room")
         openPlanForLevel = value(after: "--plan")
         openSettings = arguments.contains("--settings")
+        openHouses = arguments.contains("--houses")
         confirmReferenceEdge = arguments.contains("--confirmed")
         stripMeasurements = arguments.contains("--unmeasured")
         emptyProject = arguments.contains("--empty")

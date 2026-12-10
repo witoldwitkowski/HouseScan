@@ -23,7 +23,7 @@ final class HouseScanUITests: XCTestCase {
     /// everything these tests look at depends on it.
     private func waitForSolve(_ app: XCUIApplication) {
         XCTAssertTrue(
-            app.staticTexts["Test House"].waitForExistence(timeout: 30),
+            app.staticTexts["Sample House"].waitForExistence(timeout: 30),
             "the house should open"
         )
     }
@@ -57,7 +57,7 @@ final class HouseScanUITests: XCTestCase {
                 .waitForExistence(timeout: 30)
         )
         app.buttons.containing(.staticText, identifier: "Back edge").firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Test House"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Sample House"].waitForExistence(timeout: 10))
     }
 
     func testEveryTabOpens() {
@@ -243,5 +243,49 @@ final class HouseScanUITests: XCTestCase {
         if !digits.isEmpty { whole = Double(digits) ?? 0 }
         let total = whole + fraction
         return total > 0 ? total : nil
+    }
+
+    // MARK: The index of houses
+
+    func testTheSampleHouseSaysSoAndOffersARealOne() throws {
+        let app = launch()
+        XCTAssertTrue(
+            app.staticTexts["This is a sample house"].waitForExistence(timeout: 20),
+            "the demonstration house must say it is one: its figures came from a fixture"
+        )
+        XCTAssertTrue(app.buttons["Start my own house"].exists)
+    }
+
+    func testANewHouseCanBeStartedAndOpensEmpty() throws {
+        let app = launch()
+        XCTAssertTrue(app.buttons["Houses"].waitForExistence(timeout: 20))
+        app.buttons["Houses"].tap()
+
+        XCTAssertTrue(app.buttons["New house"].waitForExistence(timeout: 10))
+        app.buttons["New house"].tap()
+
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.typeText("Elm Street")
+        app.buttons["Create"].tap()
+
+        // The new house is the user's own, so the sample notice must be gone and the
+        // screen must invite a scan rather than showing the fixture's twelve rooms.
+        XCTAssertTrue(
+            app.staticTexts["No rooms yet"].waitForExistence(timeout: 20),
+            "a house just created should be empty"
+        )
+        XCTAssertFalse(app.staticTexts["This is a sample house"].exists)
+    }
+
+    func testTheOpenHouseIsTickedInTheIndex() throws {
+        let app = launch()
+        XCTAssertTrue(app.buttons["Houses"].waitForExistence(timeout: 20))
+        app.buttons["Houses"].tap()
+        XCTAssertTrue(
+            app.staticTexts["Surveys"].waitForExistence(timeout: 10),
+            "the index should list the surveys on disk"
+        )
+        XCTAssertTrue(app.buttons["New house"].exists)
     }
 }

@@ -44,6 +44,13 @@ public struct Project: Codable, Sendable, Identifiable {
     public var ledger: CostLedger
     /// Set once the user confirms their meter's reference-edge setting (one-time prompt).
     public var referenceEdgeConfirmed: Bool
+    /// True for the built-in demonstration house.
+    ///
+    /// The app opens this when nothing has been surveyed yet, so the first screen shows what
+    /// a finished survey looks like rather than an empty page. It is marked so the interface
+    /// can say so plainly: figures that came from a fixture must never be mistaken for
+    /// measurements of someone's actual house.
+    public var isSample: Bool
 
     public init(
         id: HouseScanCore.ID<Project> = HouseScanCore.ID(),
@@ -55,7 +62,8 @@ public struct Project: Codable, Sendable, Identifiable {
         links: [InterRoomLink] = [],
         verticalConnections: [VerticalConnection] = [],
         ledger: CostLedger = CostLedger(),
-        referenceEdgeConfirmed: Bool = false
+        referenceEdgeConfirmed: Bool = false,
+        isSample: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -67,6 +75,7 @@ public struct Project: Codable, Sendable, Identifiable {
         self.verticalConnections = verticalConnections
         self.ledger = ledger
         self.referenceEdgeConfirmed = referenceEdgeConfirmed
+        self.isSample = isSample
     }
 
     public init(from decoder: any Decoder) throws {
@@ -83,6 +92,7 @@ public struct Project: Codable, Sendable, Identifiable {
         ) ?? []
         ledger = try c.decodeIfPresent(CostLedger.self, forKey: .ledger) ?? CostLedger()
         referenceEdgeConfirmed = try c.decodeIfPresent(Bool.self, forKey: .referenceEdgeConfirmed) ?? false
+        isSample = try c.decodeIfPresent(Bool.self, forKey: .isSample) ?? false
     }
 
     public var allRooms: [Room] { levels.flatMap(\.rooms) }

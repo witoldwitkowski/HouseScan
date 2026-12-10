@@ -58,6 +58,9 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.housescan.HouseScanUITests
+        # Needed once the target signs for real. With no team configured it was never
+        # reached, so this only surfaced when signing started working.
+        GENERATE_INFOPLIST_FILE: YES
 
 schemes:
   HouseScan:

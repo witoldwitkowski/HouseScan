@@ -7,6 +7,7 @@ struct HouseView: View {
     @Binding var showingSettings: Bool
     @State private var scanTarget: ScanRequest?
     @State private var path = NavigationPath()
+    @State private var showingHouses = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -18,7 +19,7 @@ struct HouseView: View {
                         message: "Scan your first room and HouseScan will start building the "
                             + "model. You can add laser readings afterwards to tighten it.",
                         actionTitle: "Scan a room",
-                        action: { scanTarget = ScanRequest(levelName: "First Floor") }
+                        action: { startScan() }
                     )
                 } else {
                     houseList
@@ -26,21 +27,41 @@ struct HouseView: View {
             }
             .navigationTitle(model.display.name)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Houses", systemImage: "books.vertical") { showingHouses = true }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Settings", systemImage: "gearshape") { showingSettings = true }
                 }
                 ToolbarItem(placement: .bottomBar) {
-                    Button("Scan a room", systemImage: "camera.viewfinder") {
-                        scanTarget = ScanRequest(
-                            levelName: model.display.levels.first?.name ?? "First Floor"
-                        )
-                    }
+                    Button("Scan a room", systemImage: "camera.viewfinder") { startScan() }
                 }
             }
+            .sheet(isPresented: $showingHouses) { HousesView() }
             .fullScreenCover(item: $scanTarget) { request in
                 ScanScreen(request: request)
             }
-            .task { openDeepLink() }
+            .task {
+                openDeepLink()
+                if LaunchOptions.current.openHouses { showingHouses = true }
+            }
+        }
+    }
+
+    /// Starts a scan, making a real house first if the demonstration one is open.
+    ///
+    /// Scanning into the sample would attach the user's first real room to a fixture, and
+    /// the sample is never written to disk — so the room would be gone by the next launch.
+    private func startScan() {
+        if model.display.isSample {
+            Task {
+                let house = await model.newHouse(named: "My House")
+                scanTarget = ScanRequest(levelName: house.levels.first?.name ?? "First Floor")
+            }
+        } else {
+            scanTarget = ScanRequest(
+                levelName: model.display.levels.first?.name ?? "First Floor"
+            )
         }
     }
 
@@ -66,6 +87,16 @@ struct HouseView: View {
             // measured plan is the most characteristic artefact this whole app exists to
             // produce — so it opens the screen at full width, on trace paper, rather than
             // sitting below a card of statistics.
+            if model.display.isSample {
+                Section {
+                    SampleNotice { Task { await model.newHouse(named: "My House") } }
+                }
+                .listRowBackground(Theme.paper)
+                .listRowSeparator(.hidden)
+                .listRowInsets(.init(top: Theme.Space.row, leading: Theme.Space.section,
+                                     bottom: 0, trailing: Theme.Space.section))
+            }
+
             Section {
                 HouseHero()
             }
@@ -441,6 +472,38 @@ private struct VerticalConnectionRow: View {
         case .stair: "stairs"
         case .openToBelow: "square.split.bottomrightquarter"
         case .hatch: "door.left.hand.closed"
+        }
+    }
+}
+
+/// Says plainly that the house on screen is a fixture.
+///
+/// Framed as a note rather than a warning: nothing is wrong, and the demonstration house is
+/// doing a useful job. It is lettered in the control colour rather than the survey orange,
+/// because orange in this app means only "measuring this would help" and this asks for
+/// something else entirely.
+private struct SampleNotice: View {
+    let start: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.snug) {
+            Text("This is a sample house")
+                .font(Theme.Face.section)
+                .foregroundStyle(.primary)
+            Text("Invented rooms with invented readings, so you can see what a finished "
+                 + "survey looks like. Nothing here is saved.")
+                .font(Theme.Face.note)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Start my own house", action: start)
+                .font(Theme.Face.row.weight(.medium))
+                .foregroundStyle(Theme.measured)
+                .padding(.top, Theme.Space.tight)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.bottom, Theme.Space.row)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Theme.ruleStrong).frame(height: Theme.Weight.rule)
         }
     }
 }

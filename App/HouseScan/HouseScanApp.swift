@@ -55,7 +55,9 @@ final class Launcher {
                 to: FixtureBuilder.project(.captured),
                 truth: FixtureBuilder.project(.truth)
             )
-            project.name = "Test House"
+            project.name = "Sample House"
+            // Marked, so the interface can say so and so it is never written to disk.
+            project.isSample = true
         }
 
         if options.confirmReferenceEdge { project.referenceEdgeConfirmed = true }

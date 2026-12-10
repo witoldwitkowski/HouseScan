@@ -68,6 +68,50 @@ final class AppModel {
         accuracy.first { $0.wallID == wall }
     }
 
+    // MARK: Houses
+
+    /// Switches to another house, discarding the previous solve.
+    func open(_ house: Project) async {
+        project = house
+        corrected = nil
+        reports = []
+        lastSolveFailed = nil
+        await solve()
+    }
+
+    /// Starts an empty house and opens it.
+    ///
+    /// Saved straight away, before it holds anything, so it appears in the index and
+    /// survives the app being killed between starting a survey and finishing the first room.
+    @discardableResult
+    func newHouse(named name: String) async -> Project {
+        var house = Project(name: store.availableName(basedOn: name))
+        // Carry the meter settings across: the reference edge is a property of the user's
+        // laser measure, not of the house, and asking again for every house would be rude.
+        house.settings = project.settings
+        house.referenceEdgeConfirmed = project.referenceEdgeConfirmed
+        try? store.save(house)
+        await open(house)
+        return house
+    }
+
+    /// Renames the open house, moving its package with it.
+    func rename(to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != project.name else { return }
+        project.name = store.availableName(basedOn: trimmed)
+        project.modifiedAt = Date()
+        if !project.isSample { try? store.save(project) }
+    }
+
+    /// Deletes a house. Returns false when it is the one currently open.
+    @discardableResult
+    func delete(_ package: URL) -> Bool {
+        guard store.existingPackage(for: project) != package else { return false }
+        try? store.delete(package)
+        return true
+    }
+
     // MARK: Mutation
 
     func update(_ change: (inout Project) -> Void) {
@@ -128,7 +172,10 @@ final class AppModel {
         corrected = outcome.project
         reports = outcome.reports
         lastSolveFailed = nil
-        try? store.save(project)
+        // The demonstration house is never written to disk. Saving it would put a fixture
+        // in the user's iCloud Drive alongside real surveys and, worse, make it the newest
+        // project — so every later launch would open a fake house as if it were theirs.
+        if !project.isSample { try? store.save(project) }
     }
 
     private struct SolveOutcome: Sendable {

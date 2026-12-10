@@ -38,11 +38,44 @@ struct DocumentStore: Sendable {
             .appendingPathExtension(Self.packageExtension)
     }
 
+    /// The package currently holding this project, found by identity rather than by name.
+    ///
+    /// Reads every model on disk, so it is only worth calling when the name has moved out
+    /// from under the project. `save` does that check cheaply before paying for this.
+    func existingPackage(for project: Project) -> URL? {
+        existingPackages().first { (try? load(from: $0))?.id == project.id }
+    }
+
+    /// A name no package on disk is already using.
+    ///
+    /// Two houses called "My House" would otherwise resolve to one folder and quietly
+    /// overwrite each other, since the folder is named for readability in Files.
+    func availableName(basedOn name: String) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = trimmed.isEmpty ? "My House" : trimmed
+        let taken = Set(existingPackages().map { $0.deletingPathExtension().lastPathComponent })
+        guard taken.contains(base) else { return base }
+        for n in 2... where !taken.contains("\(base) \(n)") { return "\(base) \(n)" }
+        return base
+    }
+
+    /// Removes a project and everything inside it, raw captures included.
+    func delete(_ package: URL) throws {
+        try FileManager.default.removeItem(at: package)
+    }
+
     /// Writes the model. Raw captures and photos already in the package are left alone:
     /// they are immutable once written, and rewriting them would be both slow and a way to
     /// lose them.
     func save(_ project: Project) throws {
         let package = packageURL(for: project)
+        // A renamed project must move, not fork. The folder is named for the project, so
+        // writing straight to the new path would leave the old folder behind as a second
+        // house on disk — with all of this survey's captures still inside it.
+        if !FileManager.default.fileExists(atPath: package.path),
+           let current = existingPackage(for: project), current != package {
+            try? FileManager.default.moveItem(at: current, to: package)
+        }
         try FileManager.default.createDirectory(
             at: package, withIntermediateDirectories: true
         )

@@ -603,3 +603,38 @@ field book must not have. Three attempts to clear it (`listRowBackground(.clear)
 left a white band under the rest. Owning the rules outright turned out to be less code than
 fighting for them, and the result is exact. The House tab stays a `List`, because its
 sections and headers do earn it.
+
+## D34 — A sample house must never pretend to be yours
+
+**What.** The demonstration house is marked `isSample`, is never written to disk, says
+plainly on screen that it is a fixture, and appears in the index as "not saved".
+
+**Why.** The app opened with a fixture so the first screen would teach something, which is
+right. But `solve()` saved unconditionally, so the fixture was written to the user's iCloud
+Drive on first launch and became the newest project — every later launch then opened
+invented rooms with invented readings as though they were a survey of the user's actual
+house. For an app whose whole claim is "know how well you know it", presenting fabricated
+figures as measurements is the worst bug it could have. The sample now has to declare
+itself, and tapping "Scan a room" inside it starts a real house first rather than attaching
+someone's first real room to a fixture that is about to be discarded.
+
+**Alternatives.** Open empty on a fresh install: honest, but the first screen then teaches
+nothing about what the app is for. Keep saving the sample and let the user delete it: puts
+the burden of noticing on the person least able to notice.
+
+## D35 — Houses are an index, not a setting
+
+**What.** A `Houses` sheet lists every survey on disk, ticks the open one, and is where a
+house is created, renamed or deleted.
+
+**Why.** The storage layer always supported many projects — `existingPackages()` returns
+them sorted — but nothing in the interface did, so the app behaved as though a person owned
+one house and had already surveyed it. A field book holds more than one job and opens on
+the list of them. Deletion is the one action here that destroys something no rescan can
+recover, since the raw captures live inside the package, so it says so and cannot touch the
+house currently open.
+
+**A bug this surfaced.** The package folder is named for the project, so renaming a house
+wrote a second folder and stranded the original with all its captures inside. `save` now
+finds the package by project identity and moves it. Two houses sharing a name collided the
+same way; `availableName` resolves that before it happens.
