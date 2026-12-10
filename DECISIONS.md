@@ -683,3 +683,50 @@ argument turned on its head.
 **Why.** A survey is done with the phone held up and untouched for minutes. The display
 sleeping ends the capture and loses the room — a default that is right for every other
 screen and wrong for this one.
+
+## D40 — The model names things; it never measures them
+
+**What.** `InventoryResult` carries a room name, a list of what is visible, and a hint at
+which storey. It has no field for a length, an angle or an area, and `ObservedItem` is a
+separate type from `FurnitureItem` precisely so that a described sofa cannot be mistaken
+for a measured one.
+
+**Why.** The app's whole claim is that every figure on screen has a known provenance and a
+stated tolerance. A model's guess at a wall length would render identically to a laser
+reading while being worth nothing, and the error budget has nowhere to put it. Naming is
+safe because a wrong name is obvious and costs a tap; a wrong dimension is invisible and
+costs the survey. The types enforce the line rather than a convention asking people to
+remember it.
+
+## D41 — Photographs are asked for once, in full, before any leave
+
+**What.** `ProjectSettings.photoNaming` is `notAsked` until the user answers a prompt that
+names the model, says the pictures are of the inside of their house, and says they leave the
+device. There is a Settings toggle for changing it later.
+
+**Why.** Every other part of HouseScan works offline, which means a user has no reason to
+expect anything to be sent. Quietly uploading interior photographs of someone's home on the
+strength of a feature request would be a betrayal of that, however the feature was asked
+for. Declining costs only the suggestion.
+
+## D42 — A level hint is ignored unless the room itself was recognised
+
+**What.** `InventoryResponseMapper` drops `level_hint` whenever the room's own confidence is
+low.
+
+**Why.** Found by testing against the live model rather than by reasoning. A featureless
+grey image came back, correctly, as `{"name":"Room","confidence":"low"}` — and in the same
+reply as `{"kind":"upper","confidence":"high"}`. A model that cannot tell what room it is
+standing in cannot know what storey it is on; the second answer was confabulated. Renaming a
+level rewrites every drawing in the set, so it needs a higher bar than naming one room.
+
+## D43 — Frames come from the scan, not from a photography step
+
+**What.** `FrameSampler` takes up to four frames from the AR session RoomPlan is already
+running, at least 2.5 seconds apart, reduced to 768 points and JPEG quality 0.6.
+
+**Why.** Asking someone to stop and photograph each room would be a second chore on top of
+scanning, and they would skip it. Taking frames from the session costs nothing and spreads
+them across the room by construction, because the phone is being walked around it. The size
+is chosen against the bill: these go to a model priced by the pixel and are never shown at
+full size, and a measured call came to $0.000086 a room.

@@ -208,3 +208,29 @@ Pro Max, iOS 27.3.
 spaces: continuity holds within one visit, because the AR session is kept alive, but not
 across visits. That needs `ARWorldMap` saved to the package and relocalised on return,
 which remains the largest unbuilt item.
+
+## Phase 10 — Naming rooms from photographs
+
+The OpenRouter client, the cost ledger, the `.inventory` task, `RoomPhoto`,
+`InventoryNote` and a chosen model all existed. Nothing called any of it: `OpenRouterClient`
+had never been invoked from the app. This phase connects it, for naming only.
+
+- `InventoryPromptBuilder` / `InventoryResponseMapper` / `InventorySchema` in the core, so
+  the parsing is testable on a Mac. 15 tests, including the defensive cases that matter —
+  prose around the JSON, a sentence where a name should be, a count of zero, an unknown
+  category, a name in quotation marks.
+- `FrameSampler` takes up to four frames from RoomPlan's own AR session during the scan.
+- `InventoryService` makes the call, records every entry in the ledger whether it succeeded
+  or not, and declines to call at all with no key, no consent or no budget left.
+- Consent is asked once per project and is off until answered.
+- The suggestion pre-fills the name only at medium confidence or better, and never over
+  something already typed.
+
+Verified against the live model, not only against fixtures: one call, HTTP 200, schema-valid
+JSON, $0.000086. That call found a real fault — see D42.
+
+Tests: 215 unit, 17 UI.
+
+**Not done.** Re-running a suggestion for a room already kept; the photographs are stored
+for it but nothing offers it yet. Floor-area context is passed as nil at scan time because
+the area is not known until the solve has run.

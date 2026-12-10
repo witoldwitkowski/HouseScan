@@ -119,6 +119,16 @@ struct SettingsView: View {
         }
     }
 
+    /// Off unless explicitly allowed, so a project that was never asked stays offline.
+    private var photoNamingBinding: Binding<Bool> {
+        Binding(
+            get: { model.settings.photoNaming.isAllowed },
+            set: { allowed in
+                model.updateSettings { $0.photoNaming = allowed ? .allowed : .declined }
+            }
+        )
+    }
+
     private var unitBinding: Binding<UnitDisplay> {
         Binding(
             get: { model.settings.unitDisplay },
@@ -135,7 +145,24 @@ struct SettingsView: View {
 
     // MARK: Models and key
 
+    // Two sections, so this needs to be a builder: a computed property returning
+    // `some View` takes exactly one.
+    @ViewBuilder
     private var modelsSection: some View {
+        Section {
+            Toggle("Name rooms from photographs", isOn: photoNamingBinding)
+                .tint(Theme.measured)
+            Text("Sends a few photographs from each scan to "
+                 + "\(model.settings.models.modelID(for: .inventory)) to suggest a room "
+                 + "name and list what is in it. Photographs of the inside of your house "
+                 + "leave the device only while this is on. Everything else in HouseScan "
+                 + "works offline.")
+                .font(Theme.Face.caption)
+                .foregroundStyle(.secondary)
+        } header: {
+            Text("Photographs")
+        }
+
         Section {
             HStack {
                 Text("OpenRouter key")

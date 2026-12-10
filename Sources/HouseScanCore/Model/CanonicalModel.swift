@@ -157,6 +157,13 @@ public enum ReferenceEdge: String, Codable, Sendable, CaseIterable {
     }
 }
 
+/// Whether a project may send photographs away to have its rooms named.
+public enum PhotoNamingConsent: String, Codable, Sendable {
+    case notAsked, allowed, declined
+
+    public var isAllowed: Bool { self == .allowed }
+}
+
 public struct ProjectSettings: Codable, Sendable {
     public var unitDisplay: UnitDisplay
     public var referenceEdge: ReferenceEdge
@@ -169,6 +176,12 @@ public struct ProjectSettings: Codable, Sendable {
     public var photoDownscaleMaxDimension: Int
     /// Vision OCR confidence below which the app falls back to the vision LLM.
     public var ocrConfidenceThreshold: Double
+    /// Whether photographs taken during a scan may be sent away to suggest room names.
+    ///
+    /// Asked once, per project, and never assumed: these are pictures of the inside of
+    /// someone's house, and the rest of the app works entirely offline. Declining costs
+    /// only the suggestion — naming by hand is unaffected.
+    public var photoNaming: PhotoNamingConsent
     /// How well this particular house was built.
     ///
     /// Not a measurement setting: it describes the building, and it is the floor under every
@@ -187,6 +200,7 @@ public struct ProjectSettings: Codable, Sendable {
         budgetUSD: Double? = nil,
         photoDownscaleMaxDimension: Int = 1024,
         ocrConfidenceThreshold: Double = 0.65,
+        photoNaming: PhotoNamingConsent = .notAsked,
         construction: ConstructionErrorModel = .typical,
         accuracyTarget: Double = Length.fromInches(1)
     ) {
@@ -197,6 +211,7 @@ public struct ProjectSettings: Codable, Sendable {
         self.budgetUSD = budgetUSD
         self.photoDownscaleMaxDimension = photoDownscaleMaxDimension
         self.ocrConfidenceThreshold = ocrConfidenceThreshold
+        self.photoNaming = photoNaming
         self.construction = construction
         self.accuracyTarget = accuracyTarget
     }
@@ -210,6 +225,7 @@ public struct ProjectSettings: Codable, Sendable {
         models = try c.decodeIfPresent(TaskModelSelection.self, forKey: .models)
             ?? TaskModelSelection()
         budgetUSD = try c.decodeIfPresent(Double.self, forKey: .budgetUSD)
+        photoNaming = try c.decodeIfPresent(PhotoNamingConsent.self, forKey: .photoNaming) ?? .notAsked
         photoDownscaleMaxDimension = try c.decodeIfPresent(
             Int.self, forKey: .photoDownscaleMaxDimension) ?? 1024
         ocrConfidenceThreshold = try c.decodeIfPresent(

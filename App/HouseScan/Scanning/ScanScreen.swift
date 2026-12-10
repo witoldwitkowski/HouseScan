@@ -22,6 +22,8 @@ struct ScanScreen: View {
     let request: ScanRequest
 
     @State private var controller = ScanController()
+    @State private var askingConsent = false
+    @State private var renameLevel = false
 
     var body: some View {
         NavigationStack {
@@ -50,6 +52,22 @@ struct ScanScreen: View {
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
 
+    /// Said in full, once, before anything leaves. The rest of the app never touches the
+    /// network, so this cannot be allowed to happen quietly.
+    private var consentExplanation: String {
+        let modelName = model.settings.models.modelID(for: .inventory)
+        return """
+            HouseScan can send a few photographs taken during each scan to \(modelName) \
+            through OpenRouter, to suggest a name for the room and list what is in it.
+
+            They are photographs of the inside of your house, and they leave this device. \
+            Everything else in HouseScan works offline.
+
+            You can change this in Settings at any time, and you can name rooms yourself \
+            either way.
+            """
+    }
+
     private var title: String {
         controller.added.isEmpty
             ? "Scan \(request.levelName)"
@@ -63,14 +81,25 @@ struct ScanScreen: View {
             controls
         }
         .sheet(isPresented: $controller.showingResult) {
-            CapturedRoomSheet(controller: controller) { name in
+            CapturedRoomSheet(
+                controller: controller,
+                levelName: request.levelName,
+                renameLevel: $renameLevel
+            ) { name in
                 add(named: name)
             } again: {
                 controller.scanAnother()
             } finish: {
                 finish()
             }
-            .presentationDetents([.medium])
+            .presentationDetents([.medium, .large])
+        }
+        .task(id: controller.pending?.identifier) { await suggestName() }
+        .alert("Name rooms from photographs?", isPresented: $askingConsent) {
+            Button("Not now", role: .cancel) { setConsent(.declined) }
+            Button("Send photographs") { setConsent(.allowed) }
+        } message: {
+            Text(consentExplanation)
         }
         .alert(
             "Scanning stopped",
@@ -124,20 +153,121 @@ struct ScanScreen: View {
     }
 
     #if canImport(RoomPlan)
+    /// Asks the vision model what the room is, if it is allowed to.
+    private func suggestName() async {
+        guard controller.pending != nil, !controller.pendingPhotos.isEmpty else { return }
+
+        switch model.settings.photoNaming {
+        case .notAsked:
+            askingConsent = true
+            return
+        case .declined:
+            return
+        case .allowed:
+            break
+        }
+
+        controller.suggesting = true
+        defer { controller.suggesting = false }
+
+        let service = InventoryService(settings: model.settings)
+        let snapshot = controller.pending
+        let level = model.display.levels.first { $0.name == request.levelName }
+        let context = InventoryPromptBuilder().context(
+            floorAreaSquareMetres: nil,
+            wallCount: snapshot?.walls.count ?? 0,
+            doorCount: snapshot?.doors.count ?? 0,
+            windowCount: snapshot?.windows.count ?? 0,
+            detectedObjects: snapshot?.objects.map(\.category) ?? [],
+            levelName: request.levelName,
+            otherRoomsOnLevel: level?.rooms.map(\.name) ?? []
+        )
+
+        let (outcome, entries) = await service.describe(
+            images: controller.pendingPhotos,
+            context: context,
+            roomID: nil,
+            roomName: nil,
+            levelID: level?.id,
+            ledger: model.project.ledger
+        )
+        // Every call is recorded whether it worked or not: a ledger that only shows
+        // successes understates what the project cost.
+        if !entries.isEmpty {
+            model.update { project in
+                for entry in entries { project.ledger.record(entry) }
+            }
+        }
+        switch outcome {
+        case .suggestion(let result, _):
+            controller.suggestion = result
+        case .notAttempted(let reason):
+            controller.suggestionNote = reason
+        case .failed(let message):
+            controller.suggestionNote = message
+        }
+    }
+
+    private func setConsent(_ consent: PhotoNamingConsent) {
+        model.updateSettings { $0.photoNaming = consent }
+        if consent == .allowed { Task { await suggestName() } }
+    }
+
     private func add(named name: String) {
         guard let snapshot = controller.pending else { return }
+        let photos = controller.pendingPhotos
+        let notes = controller.suggestion?.inventoryNotes() ?? []
+        let hint = controller.suggestion?.levelHint
+        let shouldRename = renameLevel
         controller.pending = nil
+        controller.pendingPhotos = []
+
         model.update { project in
-            let room = CanonicalMapper().room(from: snapshot, name: name)
+            var room = CanonicalMapper().room(from: snapshot, name: name)
+            room.inventoryNotes = notes
+            room.photos = Self.write(photos, forRoom: room.id, project: project,
+                                     store: model.store, usedForInventory: !notes.isEmpty)
             if let index = project.levels.firstIndex(where: { $0.name == request.levelName }) {
                 project.levels[index].rooms.append(room)
+                if shouldRename, let kind = hint?.kind {
+                    project.levels[index].name = kind.suggestedName
+                }
             } else {
-                project.levels.append(
-                    Level(name: request.levelName, elevation: 0, rooms: [room])
-                )
+                var level = Level(name: request.levelName, elevation: 0, rooms: [room])
+                if shouldRename, let kind = hint?.kind { level.name = kind.suggestedName }
+                project.levels.append(level)
             }
         }
         controller.added.append(name)
+        controller.suggestion = nil
+        renameLevel = false
+    }
+
+    /// Writes the scan's photographs into the project package.
+    ///
+    /// Kept because the suggestion can be asked for again later, and because a survey that
+    /// says "sofa, two chairs" is worth more when the photograph behind it is still there.
+    private static func write(
+        _ photos: [Data], forRoom id: RoomID, project: Project,
+        store: DocumentStore, usedForInventory: Bool
+    ) -> [RoomPhoto] {
+        guard !photos.isEmpty else { return [] }
+        let directory = store.capturesDirectory(for: project)
+            .appendingPathComponent(id.raw.uuidString, isDirectory: true)
+        try? FileManager.default.createDirectory(
+            at: directory, withIntermediateDirectories: true
+        )
+        var out: [RoomPhoto] = []
+        for (index, data) in photos.enumerated() {
+            let name = "photo-\(index + 1).jpg"
+            let url = directory.appendingPathComponent(name)
+            guard (try? data.write(to: url, options: .atomic)) != nil else { continue }
+            out.append(RoomPhoto(
+                filename: "captures/\(id.raw.uuidString)/\(name)",
+                usedForInventory: usedForInventory
+            ))
+        }
+        return out
     }
     #endif
 

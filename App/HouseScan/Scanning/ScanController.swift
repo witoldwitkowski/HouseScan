@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import HouseScanCore
 #if canImport(RoomPlan)
 import RoomPlan
@@ -24,9 +25,32 @@ final class ScanController {
     var failure: String?
     var showingResult = false
 
+    /// Photographs taken during the capture just finished, for naming the room.
+    let sampler = FrameSampler()
+    /// What the vision model made of them. Nil until it answers, or for good if it is not
+    /// asked — no key, no consent, no network.
+    var suggestion: InventoryResult?
+    var suggesting = false
+    /// Why no suggestion was made, when that is worth saying rather than hiding.
+    var suggestionNote: String?
+    /// Photographs kept with the room, written into the package when it is saved.
+    var pendingPhotos: [Data] = []
+
     #if canImport(RoomPlan)
     /// Held so the buttons can stop and restart it. Owned by the view that creates it.
     weak var session: RoomCaptureSession?
+    /// The AR session underneath RoomPlan, kept so frames can be sampled from it.
+    ///
+    /// Stored from the main actor when the view is made, rather than taken from the
+    /// delegate callback: `RoomCaptureSession` is not `Sendable`, so the one that arrives
+    /// on RoomPlan's own queue cannot cross back here.
+    weak var arSession: ARSession?
+
+    /// Takes a photograph if the sampler wants one. Cheap enough to call on every update.
+    func sampleFrame() {
+        guard phase == .scanning, let arSession else { return }
+        sampler.consider(arSession, orientation: UIDevice.current.orientation)
+    }
 
     func finishRoom() {
         guard phase == .scanning else { return }
@@ -40,6 +64,10 @@ final class ScanController {
     func scanAnother() {
         failure = nil
         pending = nil
+        suggestion = nil
+        suggestionNote = nil
+        pendingPhotos = []
+        sampler.reset()
         showingResult = false
         phase = .scanning
         var configuration = RoomCaptureSession.Configuration()
@@ -53,6 +81,10 @@ final class ScanController {
 
     func didCapture(_ snapshot: RawRoomSnapshot) {
         pending = snapshot
+        // Taken before the sampler is reset for the next room: these are the photographs of
+        // the room just captured, and nothing else will have a claim on them.
+        pendingPhotos = sampler.frames
+        sampler.reset()
         phase = .reviewing
         showingResult = true
     }
@@ -115,6 +147,7 @@ struct RoomCaptureContainer: UIViewRepresentable {
         view.captureSession.delegate = context.coordinator
         view.delegate = context.coordinator
         controller.session = view.captureSession
+        controller.arSession = view.captureSession.arSession
         var configuration = RoomCaptureSession.Configuration()
         configuration.isCoachingEnabled = true
         view.captureSession.run(configuration: configuration)
@@ -164,6 +197,16 @@ final class RoomCaptureCoordinator: NSObject, RoomCaptureViewDelegate,
                 controller.didCapture(snapshot)
             }
         }
+    }
+
+    /// Called continuously while scanning, which makes it the natural place to take a
+    /// photograph: no timer to manage, and the frames arrive spread across the whole room
+    /// rather than bunched at one wall.
+    nonisolated func captureSession(
+        _ session: RoomCaptureSession, didUpdate room: CapturedRoom
+    ) {
+        let controller = self.controller
+        Task { @MainActor in controller.sampleFrame() }
     }
 
     nonisolated func captureSession(
