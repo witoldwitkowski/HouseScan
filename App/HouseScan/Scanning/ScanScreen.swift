@@ -5,26 +5,30 @@ import RoomPlan
 import ARKit
 #endif
 
-/// Scanning a room with RoomPlan.
+/// Scanning rooms with RoomPlan.
 ///
 /// RoomPlan needs a LiDAR device, so on a simulator — and on any iPhone without the sensor —
 /// this screen explains the requirement rather than presenting a camera that cannot work.
 /// The capture itself is a thin adapter: everything RoomPlan returns is converted straight
 /// into the app's own model by `CanonicalMapper`, and the raw capture is kept untouched.
+///
+/// One visit to this screen can take several rooms. RoomPlan has no pause, only
+/// `stop(pauseARSession:)`, so "another room" ends one capture and starts the next without
+/// letting go of the AR session — which is what keeps adjacent rooms in a single coordinate
+/// space, and is worth more to a whole-house model than anything inside one room.
 struct ScanScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let request: ScanRequest
+
+    @State private var controller = ScanController()
 
     var body: some View {
         NavigationStack {
             Group {
                 #if canImport(RoomPlan)
                 if RoomCaptureSession.isSupported {
-                    RoomCaptureContainer(levelName: request.levelName) { snapshot in
-                        add(snapshot)
-                    }
-                    .ignoresSafeArea()
+                    scanner
                 } else {
                     unsupported
                 }
@@ -32,15 +36,81 @@ struct ScanScreen: View {
                 unsupported
                 #endif
             }
-            .navigationTitle("Scan \(request.levelName)")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button(controller.added.isEmpty ? "Cancel" : "Done") { finish() }
                 }
             }
         }
+        // A survey is done with the phone held up and barely touched for minutes at a time,
+        // so the screen must not dim: the capture is lost the moment the display sleeps.
+        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
+
+    private var title: String {
+        controller.added.isEmpty
+            ? "Scan \(request.levelName)"
+            : "\(controller.added.count) scanned"
+    }
+
+    #if canImport(RoomPlan)
+    private var scanner: some View {
+        ZStack(alignment: .bottom) {
+            RoomCaptureContainer(controller: controller).ignoresSafeArea()
+            controls
+        }
+        .sheet(isPresented: $controller.showingResult) {
+            CapturedRoomSheet(controller: controller) { name in
+                add(named: name)
+            } again: {
+                controller.scanAnother()
+            } finish: {
+                finish()
+            }
+            .presentationDetents([.medium])
+        }
+        .alert(
+            "Scanning stopped",
+            isPresented: .init(
+                get: { controller.failure != nil },
+                set: { if !$0 { controller.failure = nil } }
+            )
+        ) {
+            Button("Try again") { controller.scanAnother() }
+            Button("Give up", role: .cancel) { finish() }
+        } message: {
+            Text(controller.failure ?? "")
+        }
+    }
+
+    /// The functional layer: controls floating over the camera, so they are glass.
+    private var controls: some View {
+        VStack(spacing: Theme.Space.row) {
+            if controller.phase == .processing {
+                HStack(spacing: Theme.Space.snug) {
+                    ProgressView()
+                    Text("Working out the room…")
+                }
+                .padding(.horizontal, Theme.Space.section)
+                .padding(.vertical, Theme.Space.row)
+                .glassEffect(.regular, in: .capsule)
+            } else {
+                Button("Finish this room", systemImage: "checkmark") {
+                    controller.finishRoom()
+                }
+                .buttonStyle(.glassProminent)
+                .tint(Theme.measured)
+                .controlSize(.large)
+                .disabled(controller.phase != .scanning)
+            }
+        }
+        .padding(.bottom, Theme.Space.chapter)
+        .animation(.default, value: controller.phase)
+    }
+    #endif
 
     private var unsupported: some View {
         EmptyState(
@@ -53,9 +123,11 @@ struct ScanScreen: View {
         .padding(Theme.Space.section)
     }
 
-    private func add(_ snapshot: RawRoomSnapshot) {
+    #if canImport(RoomPlan)
+    private func add(named name: String) {
+        guard let snapshot = controller.pending else { return }
+        controller.pending = nil
         model.update { project in
-            let name = "Room \(project.levels.flatMap(\.rooms).count + 1)"
             let room = CanonicalMapper().room(from: snapshot, name: name)
             if let index = project.levels.firstIndex(where: { $0.name == request.levelName }) {
                 project.levels[index].rooms.append(room)
@@ -65,65 +137,14 @@ struct ScanScreen: View {
                 )
             }
         }
+        controller.added.append(name)
+    }
+    #endif
+
+    private func finish() {
+        #if canImport(RoomPlan)
+        controller.tearDown()
+        #endif
         dismiss()
     }
 }
-
-#if canImport(RoomPlan)
-/// Hosts `RoomCaptureView` and reports the finished room.
-///
-/// The session is kept running across rooms by the coordinator rather than torn down each
-/// time, so ARKit's world origin — and with it the relationship between adjacent rooms —
-/// survives walking through a doorway. That continuity is worth more to a whole-house model
-/// than anything inside a single room.
-struct RoomCaptureContainer: UIViewRepresentable {
-    let levelName: String
-    let onFinish: (RawRoomSnapshot) -> Void
-
-    func makeCoordinator() -> RoomCaptureCoordinator {
-        RoomCaptureCoordinator(onFinish: onFinish)
-    }
-
-    func makeUIView(context: Context) -> RoomCaptureView {
-        let view = RoomCaptureView(frame: .zero)
-        view.captureSession.delegate = context.coordinator
-        view.delegate = context.coordinator
-        var configuration = RoomCaptureSession.Configuration()
-        configuration.isCoachingEnabled = true
-        view.captureSession.run(configuration: configuration)
-        return view
-    }
-
-    func updateUIView(_ view: RoomCaptureView, context: Context) {}
-}
-
-/// `RoomCaptureViewDelegate` inherits `NSCoding`, and a nested type cannot satisfy it: its
-/// Objective-C runtime name is not stable. Declared at file scope for that reason alone.
-@MainActor
-final class RoomCaptureCoordinator: NSObject, RoomCaptureViewDelegate,
-                                    RoomCaptureSessionDelegate {
-    nonisolated(unsafe) let onFinish: (RawRoomSnapshot) -> Void
-    init(onFinish: @escaping (RawRoomSnapshot) -> Void) {
-        self.onFinish = onFinish
-        super.init()
-    }
-
-    /// Required by `NSCoding`, which `RoomCaptureViewDelegate` inherits. A delegate is
-    /// never archived, so this cannot be reached.
-    nonisolated required init?(coder: NSCoder) { nil }
-    nonisolated func encode(with coder: NSCoder) {}
-
-    nonisolated func captureView(
-        shouldPresent roomDataForProcessing: CapturedRoomData, error: Error?
-    ) -> Bool { error == nil }
-
-    /// RoomPlan calls this on an arbitrary queue, so the `CapturedRoom` is copied into a
-    /// `Sendable` snapshot here and only the snapshot crosses back to the main actor.
-    nonisolated func captureView(didPresent processedResult: CapturedRoom, error: Error?) {
-        guard error == nil else { return }
-        let snapshot = RoomPlanAdapter.snapshot(from: processedResult)
-        let finish = onFinish
-        Task { @MainActor in finish(snapshot) }
-    }
-}
-#endif

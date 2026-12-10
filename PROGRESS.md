@@ -181,3 +181,30 @@ index). Verified on an iPhone 16 Pro Max running iOS 27.3.
 **Known gap.** A sample house saved by an earlier build is still on disk from before the
 fix. It appears in the index and can be deleted there; nothing migrates it automatically,
 because no rule for recognising it could be made tight enough to be safe around real work.
+
+## Phase 9 — Scanning, from the device
+
+Four faults found by scanning a real house, all in the one screen that had never been run
+on hardware.
+
+- **No way to finish.** `RoomCaptureView` was hosted with nothing that called `stop()`. A
+  scan could be started and never completed. There is now "Finish this room", a sheet
+  showing what was found, and "Keep and scan another".
+- **Errors swallowed.** Both delegate methods opened with `error == nil`, so every failure
+  vanished without a word. All six `CaptureError` cases now map to a sentence saying what
+  to do about it.
+- **Small rooms.** Not configurable: `Configuration` carries only `isCoachingEnabled`,
+  confirmed against the Xcode 27.3 SDK interface. A room with no walls now says so and
+  points at the laser, which beats LiDAR at that range.
+- **The screen dimmed.** `isIdleTimerDisabled` for the life of the scan screen.
+
+Rooms are also named as they are kept, from RoomPlan's own section label where it offers
+one, rather than arriving as "Room 7".
+
+Tests: 203 unit (three new, on the naming rule), 17 UI. Installed and run on an iPhone 16
+Pro Max, iOS 27.3.
+
+**Still open.** Rooms scanned on separate visits to the scanner are in separate coordinate
+spaces: continuity holds within one visit, because the AR session is kept alive, but not
+across visits. That needs `ARWorldMap` saved to the package and relocalised on return,
+which remains the largest unbuilt item.

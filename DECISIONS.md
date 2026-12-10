@@ -638,3 +638,48 @@ house currently open.
 wrote a second folder and stranded the original with all its captures inside. `save` now
 finds the package by project identity and moves it. Two houses sharing a name collided the
 same way; `availableName` resolves that before it happens.
+
+## D36 — The scanner had no way to say "done"
+
+**What.** A "Finish this room" button stops the capture; a sheet shows what was found and
+lets it be named and kept; "Keep and scan another" starts the next room without dropping
+the AR session.
+
+**Why.** `RoomCaptureView` was hosted with no control that called `stop()`, so a scan could
+be started and never completed — the one path the whole app depends on. RoomPlan has no
+pause: the SDK offers only `stop()` and `stop(pauseARSession:)`, so "another room" means
+ending one capture and running the next. Passing `pauseARSession: false` keeps the AR
+session alive, which is what holds adjacent rooms in one coordinate space; tearing it down
+between rooms would make each room an island the adjustment then has to place by guesswork.
+
+## D37 — Errors from the scanner are shown, not swallowed
+
+**What.** `shouldPresent` always returns true, `didPresent` no longer drops a result when
+an error is attached, and every `CaptureError` case maps to a sentence saying what to do.
+
+**Why.** Both delegate methods began `error == nil`, so every failure was discarded in
+silence: a room that RoomPlan could not work out simply never appeared, with nothing on
+screen to say why. That is indistinguishable from the app being broken. A capture that
+reports a problem but still produced walls is now kept — three good walls beat nothing —
+and the problem is said out loud either way.
+
+## D38 — What can and cannot be done about small rooms
+
+**What.** A room that comes back with no walls says so, and says to measure it with the
+laser instead. Fewer than three walls is flagged while the user is still standing in it.
+
+**Why.** `RoomCaptureSession.Configuration` has exactly one property, `isCoachingEnabled`.
+There is no sensitivity setting, no minimum-size setting, nothing to tune — checked against
+the SDK interface in Xcode 27.3 rather than from memory. RoomPlan needs to see a few feet
+of each wall from a step or two back, which a cupboard or a small bathroom does not allow.
+So the honest answer is to stop pretending it will work and point at the tool that does:
+at that size a laser reading is more accurate than LiDAR anyway, which is the app's own
+argument turned on its head.
+
+## D39 — The screen must never sleep while scanning
+
+**What.** `isIdleTimerDisabled` is set for the life of the scan screen.
+
+**Why.** A survey is done with the phone held up and untouched for minutes. The display
+sleeping ends the capture and loses the room — a default that is right for every other
+screen and wrong for this one.

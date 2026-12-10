@@ -215,5 +215,24 @@ public struct RawRoomSnapshot: Codable, Sendable, Identifiable {
         self.version = version
     }
 
+    /// A name to offer for this room when it is first kept.
+    ///
+    /// RoomPlan sometimes labels a section — "bedroom", "kitchen" — and that beats a
+    /// numbered placeholder, which is what a house full of "Room 7" would otherwise come
+    /// to. The label arrives in RoomPlan's own spelling, so it is tidied rather than shown
+    /// raw: `String(describing:)` on its enum yields things like "bedroom" and, where a
+    /// section has been split, "bathroom_2".
+    public func suggestedRoomName(existing: Int) -> String {
+        guard let label = sectionLabel else { return "Room \(existing + 1)" }
+        let cleaned = label
+            .replacingOccurrences(of: "_", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return "Room \(existing + 1)" }
+        return cleaned
+            .split(separator: " ")
+            .map { $0.prefix(1).uppercased() + $0.dropFirst() }
+            .joined(separator: " ")
+    }
+
     public var allOpeningSurfaces: [RawSurface] { doors + windows + openings }
 }
