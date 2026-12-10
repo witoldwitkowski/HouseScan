@@ -77,6 +77,15 @@ check: test validate-sh3d
 # --- Device install -----------------------------------------------------------
 #
 # Xcode's Run button hides the reason an install failed. These print it.
+#
+# A phone on a newer iOS than the active Xcode cannot be installed to, so these
+# targets name the Xcode to use rather than inheriting whatever xcode-select
+# points at. That keeps other projects on the default toolchain. Override it on
+# the command line if you move Xcode: make device XCODE=/Applications/Xcode.app
+
+XCODE ?= /Applications/Xcode-27.3.app
+DEVELOPER_DIR := $(XCODE)/Contents/Developer
+export DEVELOPER_DIR
 
 .PHONY: team device-check device
 
@@ -89,7 +98,7 @@ team:
 
 ## Why won't it install? Checks the things Xcode stays quiet about.
 device-check:
-	@echo "== Xcode =="; xcodebuild -version | head -1
+	@echo "== Xcode (DEVELOPER_DIR=$(DEVELOPER_DIR)) =="; xcodebuild -version | head -1
 	@echo "== developer disk image shipped with it =="; \
 	  /usr/libexec/PlistBuddy -c 'Print :ProductBuildVersion' \
 	    /Library/Developer/DeveloperDiskImages/iOS_DDI/version.plist 2>/dev/null \
