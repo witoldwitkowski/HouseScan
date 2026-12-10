@@ -271,3 +271,23 @@ From the first real scan of a real room:
 - **"LivingRoom".** RoomPlan's labels are camel case; the cleaner only split on spaces.
 
 Tests: 218 unit, 19 UI.
+
+## Phase 13 — The ghost in the tab bar
+
+Reported as two things, which were one: "is there a button hiding under the menu?" and
+"I can't figure out how to continue scanning."
+
+- **The scan button was a `.bottomBar` toolbar item inside a `TabView`**, so it rendered
+  into the tab bar as a faint unlabelled icon between two tabs. It is now a top-bar item,
+  plus a row at the end of each level that names the level the next room joins.
+- **Two sheets on the root `TabView`** — settings and the reference edge — are now one
+  presentation with stated precedence. The reference edge wins: nothing measured before it
+  is answered means anything.
+- **`--fresh` never deleted anything**, so ten houses had piled up from test runs and
+  pushed "New house" out of the lazy list. It now clears saved packages in DEBUG builds,
+  and "New house" is in the toolbar too.
+
+Two UI tests cover it: the scan button must exist *and* be hittable, and the tab bar must
+hold exactly four things.
+
+Tests: 218 unit, 21 UI.

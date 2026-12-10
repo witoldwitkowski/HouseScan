@@ -74,6 +74,11 @@ struct HousesView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
+                // Also in the toolbar, because the row version sits under the list of
+                // surveys and a surveyor with a season's work saved cannot reach it.
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("New house", systemImage: "plus") { naming = true }
+                }
             }
             .task { await reload() }
             .alert("New house", isPresented: $naming) {

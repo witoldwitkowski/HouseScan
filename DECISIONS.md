@@ -779,3 +779,34 @@ malformed one. That is a trap worth absorbing silently.
 
 Every message of this kind now ends by saying the scan and its measurements are unaffected.
 A failed name suggestion must never read as a failed survey.
+
+## D47 — The primary action is not in the bottom bar
+
+**What.** "Scan a room" is a top-bar item and a row at the end of every level's section,
+naming the level it joins. It is never a `.bottomBar` toolbar item.
+
+**Why.** Inside a `TabView`, `.bottomBar` is where the tab bar already is. The button
+rendered into the tab bar as an unlabelled ghost between Accuracy and Review: on screen,
+untappable, and impossible to name. The app's one essential action — continuing a survey —
+was the only thing a person could not find, and twenty tests were green.
+
+The per-level row exists because a survey is never finished after one room, and because
+scanning is per level: the row says which level the next room joins, which a floating
+button cannot.
+
+## D48 — `--fresh` deletes, and the index is reachable from the toolbar
+
+**What.** `--fresh` removes saved packages before launch, in DEBUG builds only. "New house"
+is in the Houses toolbar as well as in a row.
+
+**Why.** `--fresh` only skipped *reopening* the newest package, so every UI test run that
+created a house left it on disk. After ten runs the index held ten houses, which pushed the
+"Start" section out of the lazy list, and two unrelated tests began failing for a reason
+that had nothing to do with either of them. Test pollution that accumulates across runs
+produces failures that look like regressions in whatever was changed last.
+
+The DEBUG gate is the point: a shipped app must never honour a launch argument that deletes
+a survey.
+
+A control that lives below an unbounded list is reachable only while the list is short. The
+same applies to anyone with a season's work saved.

@@ -261,8 +261,11 @@ final class HouseScanUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Houses"].waitForExistence(timeout: 20))
         app.buttons["Houses"].tap()
 
-        XCTAssertTrue(app.buttons["New house"].waitForExistence(timeout: 10))
-        app.buttons["New house"].tap()
+        // Offered twice on purpose — in the toolbar and as a row — so the query must say
+        // which one it means.
+        let newHouse = app.buttons["New house"].firstMatch
+        XCTAssertTrue(newHouse.waitForExistence(timeout: 10))
+        newHouse.tap()
 
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
@@ -286,7 +289,7 @@ final class HouseScanUITests: XCTestCase {
             app.staticTexts["Surveys"].waitForExistence(timeout: 10),
             "the index should list the surveys on disk"
         )
-        XCTAssertTrue(app.buttons["New house"].exists)
+        XCTAssertTrue(app.buttons["New house"].firstMatch.exists)
     }
 
     // MARK: Finishing a room
@@ -321,6 +324,42 @@ final class HouseScanUITests: XCTestCase {
         XCTAssertTrue(
             back.waitForExistence(timeout: 10),
             "a captured room must stay reachable after its sheet is dismissed"
+        )
+    }
+
+    // MARK: Continuing a survey
+
+    func testScanningIsReachableFromAHouseThatAlreadyHasRooms() throws {
+        // The scan button was a .bottomBar toolbar item inside a TabView, so it rendered
+        // into the tab bar as an unlabelled ghost between two tabs. The app's primary
+        // action was on screen, invisible and untappable, and the suite was green.
+        let app = launch()
+
+        let scan = app.buttons["Scan a room"]
+        XCTAssertTrue(
+            scan.waitForExistence(timeout: 20),
+            "a house with rooms must still offer a way to scan the next one"
+        )
+        XCTAssertTrue(scan.isHittable, "the scan button must be tappable, not under the tab bar")
+
+        // And in context, where the last room landed, naming the level it joins. The
+        // list is lazy, so this asks for the pattern rather than one particular level.
+        let perLevel = app.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH 'Scan a room into '")
+        )
+        XCTAssertGreaterThan(
+            perLevel.count, 0,
+            "each level must offer to scan a room into itself"
+        )
+    }
+
+    func testTheTabBarHasExactlyTheFourTabs() throws {
+        let app = launch()
+        let bar = app.tabBars.firstMatch
+        XCTAssertTrue(bar.waitForExistence(timeout: 20))
+        XCTAssertEqual(
+            bar.buttons.count, 4,
+            "a fifth thing in the tab bar is something that leaked into it"
         )
     }
 }

@@ -33,7 +33,11 @@ struct HouseView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Settings", systemImage: "gearshape") { showingSettings = true }
                 }
-                ToolbarItem(placement: .bottomBar) {
+                // Not .bottomBar: inside a TabView that is where the tab bar already is,
+                // and this button rendered into it as a ghost between two tabs — present,
+                // unlabelled and untappable. The one action the whole app exists for was
+                // the one you could not find.
+                ToolbarItem(placement: .topBarTrailing) {
                     Button("Scan a room", systemImage: "camera.viewfinder") { startScan() }
                 }
             }
@@ -59,7 +63,7 @@ struct HouseView: View {
     ///
     /// Scanning into the sample would attach the user's first real room to a fixture, and
     /// the sample is never written to disk — so the room would be gone by the next launch.
-    private func startScan() {
+    private func startScan(into levelName: String? = nil) {
         if model.display.isSample {
             Task {
                 let house = await model.newHouse(named: "My House")
@@ -67,7 +71,9 @@ struct HouseView: View {
             }
         } else {
             scanTarget = ScanRequest(
-                levelName: model.display.levels.first?.name ?? "First Floor"
+                levelName: levelName
+                    ?? model.display.levels.first?.name
+                    ?? "First Floor"
             )
         }
     }
@@ -119,6 +125,17 @@ struct HouseView: View {
                         }
                         .bookRow()
                     }
+                    // A survey is never finished after one room, so the way to add the next
+                    // one sits where the last one landed, and says which level it joins.
+                    Button {
+                        startScan(into: level.name)
+                    } label: {
+                        Label("Scan a room into \(level.name)", systemImage: "plus")
+                            .font(Theme.Face.row)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Theme.measured)
+                    .bookRow()
                 } header: {
                     LevelHeader(level: level)
                         .listRowInsets(.init(top: 0, leading: Theme.Space.section,

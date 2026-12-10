@@ -44,6 +44,17 @@ final class Launcher {
         // screen: an empty app would teach the user nothing about what it does.
         let options = LaunchOptions.current
 
+        // --fresh means a clean slate, not merely "don't reopen the last one". Without
+        // this each UI test run left another saved house on disk; after ten of them the
+        // index was long enough to push the controls below it out of the lazy list, and
+        // two unrelated tests failed. Debug only: a shipped app must never honour a
+        // launch argument that deletes a survey.
+        #if DEBUG
+        if options.fresh {
+            for package in store.existingPackages() { try? store.delete(package) }
+        }
+        #endif
+
         var project: Project
         if options.emptyProject {
             project = Project(name: "My House", levels: [])
