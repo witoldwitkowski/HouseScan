@@ -23,9 +23,9 @@ public struct InventoryPDFExporter: Sendable {
     }
 
     public var style: Style
-    public var formatter: LengthFormatter
+    public var formatter: DimensionFormatter
 
-    public init(style: Style = Style(), formatter: LengthFormatter = .standard) {
+    public init(style: Style = Style(), formatter: DimensionFormatter = .standard) {
         self.style = style
         self.formatter = formatter
     }

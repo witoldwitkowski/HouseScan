@@ -14,7 +14,7 @@ public enum Length {
 }
 
 /// Formats a length for display. The app shows **both** imperial and metric everywhere.
-public struct LengthFormatter: Sendable {
+public struct DimensionFormatter: Sendable {
     /// Denominator for fractional inches. 8 => nearest 1/8".
     public let fractionDenominator: Int
 
@@ -23,12 +23,16 @@ public struct LengthFormatter: Sendable {
         self.fractionDenominator = fractionDenominator
     }
 
-    public static let standard = LengthFormatter()
+    public static let standard = DimensionFormatter()
 
     // MARK: - Imperial
 
     /// Feet and inches to the nearest 1/8", e.g. `14′ 4⅛″`.
-    public func feetInches(_ metres: Double) -> String {
+    /// - Parameter omittingZeroFeet: drops a leading `0′` so a short length reads `5¾″`
+    ///   rather than `0′ 5¾″`. Off by default, because a dimension in a table should keep
+    ///   its feet column so the figures line up; on for prose, where the zero reads as a
+    ///   mistake.
+    public func feetInches(_ metres: Double, omittingZeroFeet: Bool = false) -> String {
         let negative = metres < 0
         let totalInches = abs(metres) / Length.metresPerInch
         // Round to the nearest fraction first so 11.99" becomes 12" => 1'0".
@@ -41,7 +45,10 @@ public struct LengthFormatter: Sendable {
         let fracSteps = rem % fractionDenominator
 
         var out = negative ? "-" : ""
-        out += "\(feet)′ \(wholeInches)"
+        if !(omittingZeroFeet && feet == 0) {
+            out += "\(feet)′ "
+        }
+        out += "\(wholeInches)"
         if fracSteps > 0 {
             out += Self.fractionGlyph(numerator: fracSteps, denominator: fractionDenominator)
         }
@@ -109,6 +116,11 @@ public struct LengthFormatter: Sendable {
     /// Compact dual display for plans and reports, e.g. `14′ 4⅛″ / 437.2 cm`.
     public func bothCompact(_ metres: Double) -> String {
         "\(feetInches(metres)) / \(centimetres(metres))"
+    }
+
+    /// The same, written for a sentence rather than a table: `5¾″ / 14.5 cm`.
+    public func prose(_ metres: Double) -> String {
+        "\(feetInches(metres, omittingZeroFeet: true)) / \(centimetres(metres))"
     }
 
     /// Area in both square feet and square metres.

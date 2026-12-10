@@ -306,7 +306,7 @@ public struct SweetHome3DExporter: Sendable {
     func labels(for project: Project) -> String {
         guard annotateSlopedCeilings else { return "" }
         var out = ""
-        let formatter = LengthFormatter.standard
+        let formatter = DimensionFormatter.standard
         for level in project.levels {
             let inside = InsideDimensions(level: level)
             for room in level.rooms {

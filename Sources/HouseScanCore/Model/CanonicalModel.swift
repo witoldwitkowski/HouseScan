@@ -159,6 +159,15 @@ public struct ProjectSettings: Codable, Sendable {
     public var photoDownscaleMaxDimension: Int
     /// Vision OCR confidence below which the app falls back to the vision LLM.
     public var ocrConfidenceThreshold: Double
+    /// How well this particular house was built.
+    ///
+    /// Not a measurement setting: it describes the building, and it is the floor under every
+    /// tolerance the app reports. A 1950s lath-and-plaster house and last year's extension
+    /// deserve different numbers, and no instrument can tell them apart.
+    public var construction: ConstructionErrorModel
+    /// The accuracy the user is aiming for, in metres. Walls wider than this are listed as
+    /// needing work — unless the building itself is the limit, in which case they are not.
+    public var accuracyTarget: Double
 
     public init(
         unitDisplay: UnitDisplay = .both,
@@ -167,7 +176,9 @@ public struct ProjectSettings: Codable, Sendable {
         models: TaskModelSelection = TaskModelSelection(),
         budgetUSD: Double? = nil,
         photoDownscaleMaxDimension: Int = 1024,
-        ocrConfidenceThreshold: Double = 0.65
+        ocrConfidenceThreshold: Double = 0.65,
+        construction: ConstructionErrorModel = .typical,
+        accuracyTarget: Double = Length.fromInches(1)
     ) {
         self.unitDisplay = unitDisplay
         self.referenceEdge = referenceEdge
@@ -176,6 +187,27 @@ public struct ProjectSettings: Codable, Sendable {
         self.budgetUSD = budgetUSD
         self.photoDownscaleMaxDimension = photoDownscaleMaxDimension
         self.ocrConfidenceThreshold = ocrConfidenceThreshold
+        self.construction = construction
+        self.accuracyTarget = accuracyTarget
+    }
+
+    /// Older saved projects have neither field.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        unitDisplay = try c.decodeIfPresent(UnitDisplay.self, forKey: .unitDisplay) ?? .both
+        referenceEdge = try c.decodeIfPresent(ReferenceEdge.self, forKey: .referenceEdge) ?? .back
+        meterBodyLength = try c.decodeIfPresent(Double.self, forKey: .meterBodyLength) ?? 0.145
+        models = try c.decodeIfPresent(TaskModelSelection.self, forKey: .models)
+            ?? TaskModelSelection()
+        budgetUSD = try c.decodeIfPresent(Double.self, forKey: .budgetUSD)
+        photoDownscaleMaxDimension = try c.decodeIfPresent(
+            Int.self, forKey: .photoDownscaleMaxDimension) ?? 1024
+        ocrConfidenceThreshold = try c.decodeIfPresent(
+            Double.self, forKey: .ocrConfidenceThreshold) ?? 0.65
+        construction = try c.decodeIfPresent(
+            ConstructionErrorModel.self, forKey: .construction) ?? .typical
+        accuracyTarget = try c.decodeIfPresent(Double.self, forKey: .accuracyTarget)
+            ?? Length.fromInches(1)
     }
 }
 
@@ -782,7 +814,7 @@ extension Project {
     /// one of the levels has the wrong elevation, which is otherwise easy to miss.
     public func stairConsistencyWarnings(tolerance: Double = Length.fromInches(3)) -> [String] {
         var warnings: [String] = []
-        let fmt = LengthFormatter.standard
+        let fmt = DimensionFormatter.standard
         for connection in verticalConnections where connection.kind == .stair {
             guard let lower = level(id: connection.lowerLevel),
                   let upper = level(id: connection.upperLevel),

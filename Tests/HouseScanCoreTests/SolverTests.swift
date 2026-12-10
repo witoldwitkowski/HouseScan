@@ -101,7 +101,7 @@ struct CorrectionSolverTests {
         for level in captured.levels {
             let (corrected, report) = solver.correct(level: level, links: captured.links)
             #expect(report.worstResidual <= eighth,
-                    "\(level.name): worst residual \(LengthFormatter.standard.signedInches(report.worstResidual)) exceeds 1/8 inch")
+                    "\(level.name): worst residual \(DimensionFormatter.standard.signedInches(report.worstResidual)) exceeds 1/8 inch")
             #expect(report.readingsAreConsistent, "\(level.name)'s readings should all be satisfied")
             #expect(report.conflicts.isEmpty, "\(level.name): consistent readings should not conflict")
 
@@ -110,7 +110,7 @@ struct CorrectionSolverTests {
                 for m in room.measurements where m.status == .applied {
                     guard let r = m.residual else { continue }
                     #expect(abs(r) <= eighth,
-                            "\(room.name): a reading is off by \(LengthFormatter.standard.signedInches(r))")
+                            "\(room.name): a reading is off by \(DimensionFormatter.standard.signedInches(r))")
                 }
             }
         }
@@ -136,7 +136,7 @@ struct CorrectionSolverTests {
                     let before = abs(wall.raw.length - truthWall.raw.length)
                     let after = abs(wall.current.length - truthWall.raw.length)
                     #expect(after <= eighth,
-                            "\(room.name) \(wall.label): still off by \(LengthFormatter.standard.signedInches(after))")
+                            "\(room.name) \(wall.label): still off by \(DimensionFormatter.standard.signedInches(after))")
                     if before > eighth {
                         #expect(after < before, "\(room.name) \(wall.label): correction should improve it")
                     }
@@ -277,7 +277,7 @@ struct CorrectionSolverTests {
             let before = abs(wall.raw.length - truthWall.raw.length)
             let after = abs(wall.current.length - truthWall.raw.length)
             #expect(after < before + Length.fromInches(1.0),
-                    "\(wall.label) drifted: was \(LengthFormatter.standard.signedInches(before)), now \(LengthFormatter.standard.signedInches(after))")
+                    "\(wall.label) drifted: was \(DimensionFormatter.standard.signedInches(before)), now \(DimensionFormatter.standard.signedInches(after))")
             #expect(wall.current.length > 0.3, "\(wall.label) should stay a sensible length")
         }
         // The room still closes.
@@ -356,7 +356,7 @@ struct CorrectionSolverTests {
         #expect(report.measurementRMS == 0)
         for wall in corrected.rooms[0].walls {
             #expect(abs(wall.current.length - wall.raw.length) < Length.fromInches(0.5),
-                    "\(wall.label) moved \(LengthFormatter.standard.signedInches(wall.current.length - wall.raw.length)) with no readings")
+                    "\(wall.label) moved \(DimensionFormatter.standard.signedInches(wall.current.length - wall.raw.length)) with no readings")
         }
     }
 
@@ -375,7 +375,7 @@ struct CorrectionSolverTests {
                 // brought together. That is the only reason a wall moves here, and it is
                 // bounded by how far apart the scans put it.
                 #expect(abs(wall.current.length - wall.raw.length) < Length.fromInches(3.0),
-                        "\(room.name)/\(wall.label) moved too far: \(LengthFormatter.standard.signedInches(wall.current.length - wall.raw.length))")
+                        "\(room.name)/\(wall.label) moved too far: \(DimensionFormatter.standard.signedInches(wall.current.length - wall.raw.length))")
             }
             // Rooms stay closed and keep their size.
             let area = Polygon2.area(room.floorOutline)

@@ -326,7 +326,7 @@ struct IrregularRoomTests {
                     else { continue }
                     checked += 1
                     #expect(abs(got - want) <= eighth,
-                            "\(room.name) \(wall.label): \(LengthFormatter.standard.signedInches(got - want)) out")
+                            "\(room.name) \(wall.label): \(DimensionFormatter.standard.signedInches(got - want)) out")
                 }
             }
         }
@@ -357,7 +357,7 @@ struct MultiLevelTests {
         let rise = upper.elevation - lower.elevation
         let riserHeight = rise / Double(riserCount)
         #expect(riserHeight > Length.fromInches(6) && riserHeight < Length.fromInches(8.25),
-                "a riser should be a plausible height, was \(LengthFormatter.standard.bothCompact(riserHeight))")
+                "a riser should be a plausible height, was \(DimensionFormatter.standard.bothCompact(riserHeight))")
         #expect(project.stairConsistencyWarnings().isEmpty)
     }
 

@@ -130,7 +130,7 @@ enum SampleGenerator {
                 format: "  %-28s %d iterations, worst residual %@, %d conflicts",
                 ((project.levels.first { $0.id == report.levelID }?.name ?? "?") as NSString).utf8String!,
                 report.iterations,
-                LengthFormatter.standard.signedInches(report.worstResidual),
+                DimensionFormatter.standard.signedInches(report.worstResidual),
                 report.conflicts.count
             ))
         }

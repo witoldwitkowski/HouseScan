@@ -117,15 +117,16 @@ public struct MeasurementErrorAnalysis: Sendable {
     public func solverWeights(
         laserRange: Double = 4.0, typicalWallLength: Double = 4.0
     ) -> SolverWeights {
-        SolverWeights(
+        // The length of a scanned wall, not the position of its plane: the solver is
+        // constraining distances between corners, and a corner is where two fitted planes
+        // intersect. Using the plane figure here made the adjustment trust the scan about
+        // twice as much as it deserves, and a house with no readings at all came out
+        // looking nearly as good as one fully measured.
+        let range = LiDARErrorModel.typicalScanRange(roomDiagonal: typicalWallLength)
+        return SolverWeights(
             laserSigma: laser.sigma(range: laserRange),
-            captureSigma: lidar.wallPlaneSigma(
-                range: LiDARErrorModel.typicalScanRange(roomDiagonal: typicalWallLength)
-            ),
-            incompleteCaptureSigma: lidar.wallPlaneSigma(
-                range: LiDARErrorModel.typicalScanRange(roomDiagonal: typicalWallLength),
-                confidence: .low
-            ),
+            captureSigma: lidar.wallLengthSigma(range: range),
+            incompleteCaptureSigma: lidar.wallLengthSigma(range: range, confidence: .low),
             constructionSigma: construction.sigma(wallLength: typicalWallLength),
             constructionModel: construction,
             squarenessThreshold: Angle.radians(12),

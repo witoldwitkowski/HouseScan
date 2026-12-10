@@ -1,0 +1,68 @@
+name: HouseScan
+options:
+  bundleIdPrefix: com.housescan
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+packages:
+  HouseScanCore:
+    path: .
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+
+targets:
+  HouseScan:
+    type: application
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: App/HouseScan
+    dependencies:
+      - package: HouseScanCore
+        product: HouseScanCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.housescan.HouseScan
+        INFOPLIST_KEY_CFBundleDisplayName: HouseScan
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_NSCameraUsageDescription: "HouseScan uses the camera to scan rooms in 3D and to read the display of your laser measure."
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "HouseScan can save floor plans and photos of your rooms to your photo library."
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        CURRENT_PROJECT_VERSION: 1
+        MARKETING_VERSION: "1.0"
+
+  HouseScanUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: App/HouseScanUITests
+    dependencies:
+      - target: HouseScan
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.housescan.HouseScanUITests
+
+schemes:
+  HouseScan:
+    build:
+      targets:
+        HouseScan: all
+        HouseScanUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - HouseScanUITests

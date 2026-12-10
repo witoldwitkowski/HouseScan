@@ -9,7 +9,7 @@ enum AccuracyDiagnostics {
             to: FixtureBuilder.project(.captured), truth: truth
         )
         let solver = CorrectionSolver()
-        let f = LengthFormatter.standard
+        let f = DimensionFormatter.standard
         var rows: [(name: String, length: Double, budget: ErrorBudget, limit: String)] = []
         for level in project.levels {
             let (_, report) = solver.correct(level: level, links: project.links)

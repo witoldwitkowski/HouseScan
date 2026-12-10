@@ -494,7 +494,7 @@ public struct ConstructionErrorModel: Sendable, Hashable, Codable {
     }
 
     /// A plain-language account of what this setting means on a wall of a given length.
-    public func describe(wallLength: Double, formatter: LengthFormatter = .standard) -> String {
+    public func describe(wallLength: Double, formatter: DimensionFormatter = .standard) -> String {
         let bow = bowSigma(wallLength: wallLength)
         return """
         On a \(formatter.feetInches(wallLength)) wall this allows about \

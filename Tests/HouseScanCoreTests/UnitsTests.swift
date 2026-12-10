@@ -4,7 +4,7 @@ import Foundation
 
 @Suite("Unit conversion and formatting")
 struct UnitsTests {
-    let fmt = LengthFormatter.standard
+    let fmt = DimensionFormatter.standard
 
     @Test("Feet and inches round to the nearest eighth")
     func feetInches() {
@@ -42,9 +42,9 @@ struct UnitsTests {
 
     @Test("Fraction glyphs reduce to the simplest form")
     func fractions() {
-        #expect(LengthFormatter.fractionGlyph(numerator: 4, denominator: 8) == "½")
-        #expect(LengthFormatter.fractionGlyph(numerator: 2, denominator: 8) == "¼")
-        #expect(LengthFormatter.fractionGlyph(numerator: 6, denominator: 8) == "¾")
+        #expect(DimensionFormatter.fractionGlyph(numerator: 4, denominator: 8) == "½")
+        #expect(DimensionFormatter.fractionGlyph(numerator: 2, denominator: 8) == "¼")
+        #expect(DimensionFormatter.fractionGlyph(numerator: 6, denominator: 8) == "¾")
     }
 
     @Test("Area shows square feet and square metres")

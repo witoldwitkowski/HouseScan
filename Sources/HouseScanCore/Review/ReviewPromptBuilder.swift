@@ -8,9 +8,9 @@ import Foundation
 /// openings with their positions, what the neighbours look like, and what has already been
 /// measured.
 public struct ReviewPromptBuilder: Sendable {
-    public var formatter: LengthFormatter
+    public var formatter: DimensionFormatter
 
-    public init(formatter: LengthFormatter = .standard) {
+    public init(formatter: DimensionFormatter = .standard) {
         self.formatter = formatter
     }
 

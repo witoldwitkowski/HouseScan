@@ -96,7 +96,7 @@ public enum CeilingSurface: Codable, Sendable, Hashable {
     }
 
     /// A short description for reports and for the review payload.
-    public func describe(_ formatter: LengthFormatter = .standard) -> String {
+    public func describe(_ formatter: DimensionFormatter = .standard) -> String {
         switch self {
         case .flat(let h):
             return "Flat, \(formatter.bothCompact(h))"

@@ -44,9 +44,9 @@ public struct FloorPlanExporter: Sendable {
     }
 
     public var style: Style
-    public var formatter: LengthFormatter
+    public var formatter: DimensionFormatter
 
-    public init(style: Style = Style(), formatter: LengthFormatter = .standard) {
+    public init(style: Style = Style(), formatter: DimensionFormatter = .standard) {
         self.style = style
         self.formatter = formatter
     }
@@ -96,11 +96,16 @@ public struct FloorPlanExporter: Sendable {
 
     // MARK: - Drawing
 
-    public func drawing(for level: Level, project: Project) -> PlanDrawing {
+    /// - Parameter includeTitleBlock: the heading, scale bar and footnote that a printed
+    ///   sheet needs. Off for the on-screen plan, where the surrounding app already says
+    ///   which house and which level this is, and the small print only crowds the drawing.
+    public func drawing(
+        for level: Level, project: Project, includeTitleBlock: Bool = true
+    ) -> PlanDrawing {
         let (f, width, height) = frame(for: level)
         var d = PlanDrawing(width: width, height: height)
 
-        title(level: level, project: project, into: &d)
+        if includeTitleBlock { title(level: level, project: project, into: &d) }
         roomBodies(level: level, frame: f, into: &d)
         wallBodies(level: level, frame: f, into: &d)
         if style.showOpenings { openings(level: level, frame: f, into: &d) }
@@ -108,7 +113,9 @@ public struct FloorPlanExporter: Sendable {
         if style.showStairArrows { stairs(level: level, project: project, frame: f, into: &d) }
         labels(level: level, frame: f, into: &d)
         if style.showDimensions { dimensions(level: level, frame: f, into: &d) }
-        footer(level: level, project: project, height: height, into: &d)
+        if includeTitleBlock {
+            footer(level: level, project: project, height: height, into: &d)
+        }
 
         return d
     }

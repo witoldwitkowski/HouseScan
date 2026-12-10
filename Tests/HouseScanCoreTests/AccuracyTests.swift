@@ -308,7 +308,7 @@ struct AccuracyTests {
 struct ToleranceFormatTests {
     @Test("A tolerance under an inch has no leading zero")
     func noLeadingZero() {
-        let f = LengthFormatter.standard
+        let f = DimensionFormatter.standard
         // "±0 ½″" reads as nonsense; "±½″" is what a drawing would say.
         #expect(f.tolerance(Length.fromInches(0.5), includeMetric: false) == "½″")
         #expect(f.tolerance(Length.fromInches(0.125), includeMetric: false) == "⅛″")
@@ -320,7 +320,7 @@ struct ToleranceFormatTests {
 
     @Test("Millimetres come alongside, since a small tolerance reads better that way")
     func metricAlongside() {
-        let f = LengthFormatter.standard
+        let f = DimensionFormatter.standard
         let text = f.tolerance(Length.fromInches(0.5))
         #expect(text.contains("½″"))
         #expect(text.contains("13 mm"))
@@ -328,7 +328,7 @@ struct ToleranceFormatTests {
 
     @Test("A tolerance is never signed")
     func unsigned() {
-        let f = LengthFormatter.standard
+        let f = DimensionFormatter.standard
         #expect(f.tolerance(-Length.fromInches(0.5)) == f.tolerance(Length.fromInches(0.5)))
         #expect(!f.tolerance(Length.fromInches(0.5)).contains("+"))
         #expect(!f.tolerance(Length.fromInches(0.5)).contains("-"))

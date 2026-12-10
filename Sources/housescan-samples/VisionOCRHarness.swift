@@ -101,7 +101,7 @@ struct VisionOCRHarness {
             "| Screen | Variation | Expected | Recognized text | Vision conf. | Parsed | Correct |",
             "| --- | --- | --- | --- | --- | --- | --- |",
         ]
-        let fmt = LengthFormatter.standard
+        let fmt = DimensionFormatter.standard
         for o in outcomes {
             let parsed = o.parsedMetres.map { fmt.metres($0) } ?? "—"
             lines.append("| `\(o.caseName)` | \(o.variation) | \(fmt.metres(o.expectedMetres)) | `\(o.recognizedText.prefix(40))` | \(String(format: "%.2f", o.recognizerConfidence)) | \(parsed) | \(o.isCorrect ? "yes" : "**no**") |")

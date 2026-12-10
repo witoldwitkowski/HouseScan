@@ -480,3 +480,67 @@ struct ErrorBudgetTests {
         }
     }
 }
+
+@Suite("Scanning alone versus scanning plus readings")
+struct ScanVersusMeasuredTests {
+    /// Solves the fixture twice: as scanned, and with every reading applied.
+    private func solve(measured: Bool) -> [WallAccuracy] {
+        let truth = FixtureBuilder.project(.truth)
+        var project = FixtureBuilder.project(.captured)
+        if measured {
+            project = FixtureMeasurements.addMeasurements(to: project, truth: truth)
+        }
+        let solver = CorrectionSolver(
+            weights: MeasurementErrorAnalysis().solverWeights()
+        )
+        return project.levels.flatMap {
+            solver.correct(level: $0, links: project.links).report.accuracy
+        }
+    }
+
+    @Test("Readings make a large, visible difference, not a token one")
+    func readingsMatter() {
+        // If the adjustment trusts the scan too much, a fully measured house looks barely
+        // better than an unmeasured one — and the app's whole premise, that it is worth
+        // walking round with a laser meter, quietly stops being true. This is the test that
+        // keeps that honest.
+        let scanned = solve(measured: false)
+        let measured = solve(measured: true)
+
+        let scannedWorst = scanned.map(\.confidenceInterval95).max()!
+        let measuredWorst = measured.map(\.confidenceInterval95).max()!
+        #expect(measuredWorst < scannedWorst)
+
+        let scannedTypical = scanned.map(\.confidenceInterval95).sorted()[scanned.count / 2]
+        let measuredTypical = measured.map(\.confidenceInterval95).sorted()[measured.count / 2]
+        #expect(scannedTypical > measuredTypical * 1.8, """
+        a typical wall should be at least nearly twice as uncertain before it is measured; \
+        got \\(scannedTypical) scanned against \\(measuredTypical) measured
+        """)
+    }
+
+    @Test("Scanning alone misses the one-inch target on most walls")
+    func scanningAloneIsNotEnough() {
+        let scanned = solve(measured: false)
+        let inch = Length.fromInches(1)
+        let outside = scanned.filter { $0.confidenceInterval95 > inch }
+        #expect(Double(outside.count) > Double(scanned.count) * 0.5, """
+        RoomPlan on its own cannot deliver an inch across a house — \\(outside.count) of \
+        \\(scanned.count) walls outside is too few to be plausible
+        """)
+        #expect(scanned.allSatisfy { !$0.hasLaserReading })
+    }
+
+    @Test("Measuring moves walls from measurement-limited to building-limited")
+    func theCrossover() {
+        let scanned = solve(measured: false)
+        let measured = solve(measured: true)
+
+        let scannedBuildingLimited = scanned.filter { $0.limitedBy == .construction }.count
+        let measuredBuildingLimited = measured.filter { $0.limitedBy == .construction }.count
+        #expect(measuredBuildingLimited > scannedBuildingLimited * 2, """
+        before measuring, the phone should be the limit nearly everywhere; after, the \
+        building should be
+        """)
+    }
+}

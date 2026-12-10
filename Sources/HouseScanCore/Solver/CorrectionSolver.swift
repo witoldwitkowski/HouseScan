@@ -224,7 +224,7 @@ public struct WallAccuracy: Sendable, Identifiable {
         }
     }
 
-    public func describe(_ formatter: LengthFormatter = .standard) -> String {
+    public func describe(_ formatter: DimensionFormatter = .standard) -> String {
         "\(roomName) \(wallLabel): \(formatter.both(length)) ± \(formatter.tolerance(confidenceInterval95))"
     }
 }
@@ -407,7 +407,7 @@ public struct CorrectionSolver: Sendable {
                 var g = wall.corrected ?? wall.raw
                 g.thickness = mean
                 level.rooms[ri].walls[wi].corrected = g
-                notes.append("\(level.rooms[ri].name): \(wall.label) thickness set to \(LengthFormatter.standard.bothCompact(mean)) from measurement.")
+                notes.append("\(level.rooms[ri].name): \(wall.label) thickness set to \(DimensionFormatter.standard.bothCompact(mean)) from measurement.")
             }
         }
         return notes
@@ -421,7 +421,7 @@ public struct CorrectionSolver: Sendable {
     /// always is, and anything else gets a hip falling away from the centre.
     func applyCeilingHeights(to level: inout Level) -> [String] {
         var notes: [String] = []
-        let fmt = LengthFormatter.standard
+        let fmt = DimensionFormatter.standard
 
         for ri in level.rooms.indices {
             let usable = level.rooms[ri].measurements.filter(\.isUsable)
@@ -555,7 +555,7 @@ public struct CorrectionSolver: Sendable {
                 case .sill: level.rooms[ri].openings[oi].sill = v
                 }
                 level.rooms[ri].openings[oi].userConfirmed = true
-                notes.append("\(level.rooms[ri].name): \(level.rooms[ri].openings[oi].kind.displayName) \(dim.rawValue) set to \(LengthFormatter.standard.bothCompact(v)).")
+                notes.append("\(level.rooms[ri].name): \(level.rooms[ri].openings[oi].kind.displayName) \(dim.rawValue) set to \(DimensionFormatter.standard.bothCompact(v)).")
             }
         }
         return notes
@@ -1070,7 +1070,7 @@ public struct CorrectionSolver: Sendable {
     func duplicateReadingConflicts(
         level: Level, seen: inout Set<MeasurementID>
     ) -> [MeasurementConflict] {
-        let fmt = LengthFormatter.standard
+        let fmt = DimensionFormatter.standard
         let singleSigma = (
             weights.laserSigma * weights.laserSigma
             + weights.constructionSigma * weights.constructionSigma
@@ -1122,7 +1122,7 @@ public struct CorrectionSolver: Sendable {
     ) -> [MeasurementConflict] {
         var conflicts: [MeasurementConflict] = []
         var seen = Set<MeasurementID>()
-        let fmt = LengthFormatter.standard
+        let fmt = DimensionFormatter.standard
         let eighth = Length.fromInches(1.0 / 8.0)
 
         func room(for id: MeasurementID) -> (Room, Measurement)? {
@@ -1206,7 +1206,7 @@ public struct CorrectionSolver: Sendable {
     func scalarConflicts(level: Level) -> [MeasurementConflict] {
         var conflicts: [MeasurementConflict] = []
         let tolerance = Length.fromInches(0.25)
-        let fmt = LengthFormatter.standard
+        let fmt = DimensionFormatter.standard
 
         for room in level.rooms {
             var groups: [String: [Measurement]] = [:]
