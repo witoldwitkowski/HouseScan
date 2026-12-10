@@ -234,3 +234,24 @@ Tests: 215 unit, 17 UI.
 **Not done.** Re-running a suggestion for a room already kept; the photographs are stored
 for it but nothing offers it yet. Floor-area context is passed as nil at scan time because
 the area is not known until the solve has run.
+
+## Phase 11 — The sheet that never appeared
+
+Finishing a room set `pending`, `phase` and `showingResult` correctly and then showed
+nothing: a disabled button over a finished scan, with the room captured and no way forward.
+
+One sheet and two alerts were attached to the same view. SwiftUI honours one presentation
+per view, and the alerts suppressed the sheet.
+
+- The sheet now hangs off the screen's content, the failure alert off the navigation stack
+  above it, and consent is asked inside the sheet instead of as a second modal.
+- The bottom control reads "Review room" whenever a captured room has no sheet on screen,
+  so no failure of this kind can strand a finished capture again.
+- The scan controls moved from the camera view to the screen, which is where they belong
+  and is also what lets them exist where RoomPlan does not run.
+
+`--captured` seeds the scanner with a fixture room so the flow runs on a simulator. Two UI
+tests cover it: the sheet opens and can keep the room, and a dismissed sheet leaves a way
+back. Both fail against the previous build.
+
+Tests: 215 unit, 19 UI.

@@ -730,3 +730,33 @@ scanning, and they would skip it. Taking frames from the session costs nothing a
 them across the room by construction, because the phone is being walked around it. The size
 is chosen against the bill: these go to a model priced by the pixel and are never shown at
 full size, and a measured call came to $0.000086 a room.
+
+## D44 — One presentation per view, and a way back from every state
+
+**What.** The captured-room sheet hangs off the scan screen's content; the failure alert
+hangs off the navigation stack above it; the consent request is shown inside the sheet
+rather than as a modal of its own. When a room is captured and its sheet is not on screen,
+the bottom control reads "Review room".
+
+**Why.** Three presentation modifiers — one sheet and two alerts — were attached to the same
+view. SwiftUI honours one, so finishing a room set every piece of state correctly and
+nothing appeared: the scan ended on a disabled button with no way forward, which is the
+worst possible place to strand someone, because the room is captured and one wrong tap
+discards it. Asking for consent beside the room it would name is better than a modal over a
+modal in any case.
+
+The "Review room" control is the general fix rather than the specific one. Whatever stops a
+sheet presenting — this bug, a future one, a system alert arriving at the wrong moment — a
+finished capture must never be unreachable.
+
+## D45 — The scanner is testable without a LiDAR device
+
+**What.** `--captured` opens the scanner and seeds it with a fixture room, so the whole
+captured-room flow runs on a simulator.
+
+**Why.** Two faults reached a real scan of a real house — no way to finish a room, then a
+sheet that never appeared — and neither could have been caught, because `RoomPlan` does not
+run on a simulator and that screen had no path a test could reach. Every other part of this
+app is exercised against synthetic rooms; the one screen that was not is the one that
+shipped broken twice. The flag only injects a fixture: the capture itself is still
+device-only, and still on the device checklist.

@@ -14,6 +14,9 @@ struct CapturedRoomSheet: View {
     @Bindable var controller: ScanController
     let levelName: String
     @Binding var renameLevel: Bool
+    let consent: PhotoNamingConsent
+    let consentExplanation: String
+    let decide: (PhotoNamingConsent) -> Void
     let keep: (String) -> Void
     let again: () -> Void
     let finish: () -> Void
@@ -71,7 +74,26 @@ struct CapturedRoomSheet: View {
 
     @ViewBuilder
     private var suggestionSection: some View {
-        if controller.suggesting {
+        if consent == .notAsked, !controller.pendingPhotos.isEmpty {
+            // Asked here rather than as an alert during the scan: in context, beside the
+            // room it would name, and without a second modal over this one — which is what
+            // stopped this sheet appearing at all.
+            VStack(alignment: .leading, spacing: Theme.Space.row) {
+                Text("Name this room from its photographs?")
+                    .font(Theme.Face.section)
+                Text(consentExplanation)
+                    .font(Theme.Face.note)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: Theme.Space.row) {
+                    Button("Send photographs") { decide(.allowed) }
+                        .buttonStyle(.bordered)
+                        .tint(Theme.measured)
+                    Button("Not now") { decide(.declined) }
+                        .buttonStyle(.borderless)
+                }
+            }
+        } else if controller.suggesting {
             HStack(spacing: Theme.Space.snug) {
                 ProgressView()
                 Text("Looking at the photographs…")

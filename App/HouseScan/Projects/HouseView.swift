@@ -44,6 +44,13 @@ struct HouseView: View {
             .task {
                 openDeepLink()
                 if LaunchOptions.current.openHouses { showingHouses = true }
+                if LaunchOptions.current.simulateCapture {
+                    // Straight into the scanner, which then seeds itself with a fixture
+                    // room. The only way to reach that flow without a LiDAR device.
+                    scanTarget = ScanRequest(
+                        levelName: model.display.levels.first?.name ?? "First Floor"
+                    )
+                }
             }
         }
     }

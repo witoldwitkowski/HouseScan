@@ -288,4 +288,39 @@ final class HouseScanUITests: XCTestCase {
         )
         XCTAssertTrue(app.buttons["New house"].exists)
     }
+
+    // MARK: Finishing a room
+
+    func testAFinishedRoomOpensItsSheetAndCanBeKept() throws {
+        // RoomPlan does not run on a simulator, so --captured puts a fixture room into the
+        // scanner. Without it this whole flow is only reachable by scanning a real room,
+        // which is how a sheet that never appeared reached a real scan: three presentation
+        // modifiers were attached to one view and SwiftUI honoured one of them.
+        let app = XCUIApplication()
+        app.launchArguments = ["--fresh", "--confirmed", "--captured"]
+        app.launch()
+
+        XCTAssertTrue(
+            app.staticTexts["Room captured"].waitForExistence(timeout: 30),
+            "finishing a room must open the sheet that names it"
+        )
+        XCTAssertTrue(app.buttons["Keep and finish"].exists)
+        XCTAssertTrue(app.buttons["Keep and scan another"].exists)
+    }
+
+    func testAFinishedRoomIsNeverADeadEnd() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--fresh", "--confirmed", "--captured"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Room captured"].waitForExistence(timeout: 30))
+
+        // Dismissing the sheet must leave a way back to the captured room rather than a
+        // disabled button over a finished scan.
+        app.swipeDown(velocity: .fast)
+        let back = app.buttons["Review room"]
+        XCTAssertTrue(
+            back.waitForExistence(timeout: 10),
+            "a captured room must stay reachable after its sheet is dismissed"
+        )
+    }
 }

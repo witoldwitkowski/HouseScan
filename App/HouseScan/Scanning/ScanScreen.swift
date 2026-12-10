@@ -22,7 +22,6 @@ struct ScanScreen: View {
     let request: ScanRequest
 
     @State private var controller = ScanController()
-    @State private var askingConsent = false
     @State private var renameLevel = false
 
     var body: some View {
@@ -38,6 +37,25 @@ struct ScanScreen: View {
                 unsupported
                 #endif
             }
+            .safeAreaInset(edge: .bottom) { controls }
+            .sheet(isPresented: $controller.showingResult) {
+                CapturedRoomSheet(
+                    controller: controller,
+                    levelName: request.levelName,
+                    renameLevel: $renameLevel,
+                    consent: model.settings.photoNaming,
+                    consentExplanation: consentExplanation,
+                    decide: { setConsent($0) }
+                ) { name in
+                    add(named: name)
+                } again: {
+                    controller.scanAnother()
+                } finish: {
+                    finish()
+                }
+                .presentationDetents([.medium, .large])
+            }
+            .task(id: controller.pending?.identifier) { await suggestName() }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -46,8 +64,23 @@ struct ScanScreen: View {
                 }
             }
         }
+        // On the stack, not on the scanner: SwiftUI honours one presentation per view, and
+        // an alert sharing a view with the captured-room sheet silently suppressed it.
+        .alert(
+            "Scanning stopped",
+            isPresented: .init(
+                get: { controller.failure != nil },
+                set: { if !$0 { controller.failure = nil } }
+            )
+        ) {
+            Button("Try again") { controller.scanAnother() }
+            Button("Give up", role: .cancel) { finish() }
+        } message: {
+            Text(controller.failure ?? "")
+        }
         // A survey is done with the phone held up and barely touched for minutes at a time,
         // so the screen must not dim: the capture is lost the moment the display sleeps.
+        .task { seedFixtureCaptureIfAsked() }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
@@ -80,42 +113,16 @@ struct ScanScreen: View {
             RoomCaptureContainer(controller: controller).ignoresSafeArea()
             controls
         }
-        .sheet(isPresented: $controller.showingResult) {
-            CapturedRoomSheet(
-                controller: controller,
-                levelName: request.levelName,
-                renameLevel: $renameLevel
-            ) { name in
-                add(named: name)
-            } again: {
-                controller.scanAnother()
-            } finish: {
-                finish()
-            }
-            .presentationDetents([.medium, .large])
-        }
-        .task(id: controller.pending?.identifier) { await suggestName() }
-        .alert("Name rooms from photographs?", isPresented: $askingConsent) {
-            Button("Not now", role: .cancel) { setConsent(.declined) }
-            Button("Send photographs") { setConsent(.allowed) }
-        } message: {
-            Text(consentExplanation)
-        }
-        .alert(
-            "Scanning stopped",
-            isPresented: .init(
-                get: { controller.failure != nil },
-                set: { if !$0 { controller.failure = nil } }
-            )
-        ) {
-            Button("Try again") { controller.scanAnother() }
-            Button("Give up", role: .cancel) { finish() }
-        } message: {
-            Text(controller.failure ?? "")
-        }
+
+
     }
 
     /// The functional layer: controls floating over the camera, so they are glass.
+    ///
+    /// Attached to the screen rather than to the camera view, so that a captured room is
+    /// still reachable where RoomPlan does not run — which is also what lets the flow be
+    /// tested without a LiDAR device.
+    @ViewBuilder
     private var controls: some View {
         VStack(spacing: Theme.Space.row) {
             if controller.phase == .processing {
@@ -126,7 +133,18 @@ struct ScanScreen: View {
                 .padding(.horizontal, Theme.Space.section)
                 .padding(.vertical, Theme.Space.row)
                 .glassEffect(.regular, in: .capsule)
-            } else {
+            } else if controller.phase == .reviewing {
+                // The room is captured and waiting to be named. This is a way back to it
+                // rather than a disabled button: whatever stops the sheet appearing, being
+                // stranded on a finished scan with no control that does anything is the
+                // one outcome this screen must not have.
+                Button("Review room", systemImage: "list.bullet.rectangle") {
+                    controller.showingResult = true
+                }
+                .buttonStyle(.glassProminent)
+                .tint(Theme.measured)
+                .controlSize(.large)
+            } else if RoomCaptureSession.isSupported {
                 Button("Finish this room", systemImage: "checkmark") {
                     controller.finishRoom()
                 }
@@ -157,15 +175,9 @@ struct ScanScreen: View {
     private func suggestName() async {
         guard controller.pending != nil, !controller.pendingPhotos.isEmpty else { return }
 
-        switch model.settings.photoNaming {
-        case .notAsked:
-            askingConsent = true
-            return
-        case .declined:
-            return
-        case .allowed:
-            break
-        }
+        // Not asked yet, or refused: the sheet shows the request in context, next to the
+        // room it would describe, rather than as a modal over a modal.
+        guard model.settings.photoNaming.isAllowed else { return }
 
         controller.suggesting = true
         defer { controller.suggesting = false }
@@ -270,6 +282,17 @@ struct ScanScreen: View {
         return out
     }
     #endif
+
+    /// Puts a fixture room into the controller so the captured-room sheet can be tested
+    /// without a LiDAR device. Reachable only through a launch argument.
+    private func seedFixtureCaptureIfAsked() {
+        guard LaunchOptions.current.simulateCapture, controller.pending == nil else { return }
+        guard let level = SyntheticHouse.specification.first,
+              let spec = level.rooms.first else { return }
+        controller.didCapture(
+            FixtureBuilder.snapshot(for: spec, levelName: level.name, storyIndex: 0)
+        )
+    }
 
     private func finish() {
         #if canImport(RoomPlan)

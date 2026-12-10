@@ -11,6 +11,12 @@ struct LaunchOptions: Sendable {
     var roomName: String?
     var openSettings = false
     var openHouses = false
+    /// Opens the scanner straight onto a captured room, built from a fixture.
+    ///
+    /// RoomPlan does not run on a simulator, so without this the whole captured-room flow
+    /// — the sheet, the naming, the consent — can only be exercised by hand on a phone.
+    /// Two faults in that screen reached a real scan because of it.
+    var simulateCapture = false
     var openPlanForLevel: String?
     var confirmReferenceEdge = false
     var stripMeasurements = false
@@ -39,6 +45,7 @@ struct LaunchOptions: Sendable {
         openPlanForLevel = value(after: "--plan")
         openSettings = arguments.contains("--settings")
         openHouses = arguments.contains("--houses")
+        simulateCapture = arguments.contains("--captured")
         confirmReferenceEdge = arguments.contains("--confirmed")
         stripMeasurements = arguments.contains("--unmeasured")
         emptyProject = arguments.contains("--empty")
