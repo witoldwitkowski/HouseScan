@@ -2,6 +2,8 @@
 .env
 .env.*
 *.pem
+*.p8
+*.mobileprovision
 *.p12
 
 # macOS
