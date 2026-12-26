@@ -60,6 +60,8 @@ struct AccuracyView: View {
             .navigationDestination(for: WallID.self) { id in
                 if let wall = model.accuracy(forWall: id) {
                     WallDetailView(accuracy: wall)
+                } else {
+                    GoneView(what: "wall")
                 }
             }
             // Inline, not large: the readout below is this screen's title in every sense,

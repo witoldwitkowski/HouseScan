@@ -18,6 +18,10 @@ struct ModelPreviewView: View {
     var room: RoomID?
     /// Offers the way on to the room's figures. Not when that is where you came from.
     var leadsToDetails = false
+    /// Where to go once the room is deleted, or has moved to the floor given.
+    var leave: (LevelID?) -> Void = { _ in }
+
+    @State private var action: RoomAction?
 
     @State private var aspect = 0.6
     @State private var scene: SCNScene?
@@ -26,8 +30,7 @@ struct ModelPreviewView: View {
     @AppStorage("showsSurfacePhotographs") private var showsPhotographs = true
     @State private var failure: String?
     @State private var photographs: SCNNode?
-    @State private var coverage: [SurfacePhotographs.Coverage] = []
-    @State private var progress: String?
+    @State private var laying = PhotographProgress()
     @State private var showingCoverage = false
 
     private var hasPhotographs: Bool {
@@ -55,7 +58,11 @@ struct ModelPreviewView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: Theme.Space.snug) {
-                if showsPhotographs, scene != nil { photographStatus }
+                if showsPhotographs, scene != nil {
+                    PhotographStatus(laying: laying, hasPhotographs: hasPhotographs) {
+                        showingCoverage = true
+                    }
+                }
                 if let room, leadsToDetails {
                     NavigationLink(value: room) {
                         Label("Dimensions and readings", systemImage: "ruler")
@@ -81,6 +88,17 @@ struct ModelPreviewView: View {
                 }
                 .toggleStyle(.button)
             }
+            if leadsToDetails, let level, let shown = roomShown {
+                ToolbarItem(placement: .topBarTrailing) {
+                    RoomMenu(room: shown, level: level, action: $action) { leave($0) }
+                }
+            }
+        }
+        .background {
+            // Its own view, so it does not compete with the coverage sheet below.
+            if let level, let shown = roomShown {
+                Color.clear.roomActions($action, room: shown, level: level) { leave(nil) }
+            }
         }
         // All of it from the start: the camera is placed to suit this shape.
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -90,46 +108,22 @@ struct ModelPreviewView: View {
         // Again when a room is added or a reading moves a wall.
         .task(id: model.solution) { await build() }
         // Hidden rather than rebuilt, so the view you had turned to is not thrown away.
-        .onChange(of: showsFurniture) { furniture?.isHidden = !showsFurniture }
+        .onChange(of: showsFurniture) { showFurniture() }
         .onChange(of: showsPhotographs) { photographs?.isHidden = !showsPhotographs }
-        .sheet(isPresented: $showingCoverage) { CoverageSheet(coverage: coverage) }
+        .sheet(isPresented: $showingCoverage) { CoverageSheet(coverage: laying.coverage) }
     }
 
+    private var roomShown: Room? { room.flatMap { model.display.room(id: $0) } }
+
     private var title: String {
-        if let room, let found = model.display.room(id: room) { return found.name }
+        if let roomShown { return roomShown.name }
         return level?.name ?? "3D model"
     }
 
-    /// Says how much of what is on screen is really photographed, and what to do about it.
-    private var photographStatus: some View {
-        Group {
-            if let progress {
-                Label { Text(progress) } icon: { ProgressView() }
-            } else if !hasPhotographs {
-                Text("No photographs to lay on this room. Scan a room with “Photograph the "
-                     + "walls” on in Settings to see them here.")
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                Button { showingCoverage = true } label: {
-                    Label("Photographs cover \(average.formatted(.percent.precision(.fractionLength(0))))",
-                          systemImage: "info.circle")
-                }
-            }
-        }
-        .font(Theme.Face.note)
-        .padding(.horizontal, Theme.Space.section)
-        .padding(.vertical, Theme.Space.row)
-        .glassEffect(.regular, in: .rect(cornerRadius: Theme.Radius.card))
-        .padding(.horizontal, Theme.Space.row)
-    }
-
-    private var average: Double {
-        coverage.isEmpty ? 0
-            : coverage.reduce(0) { $0 + $1.fraction } / Double(coverage.count)
-    }
-
-    private var furniture: SCNNode? {
-        scene?.rootNode.childNode(withName: "furniture", recursively: true)
+    /// On every floor: each has its own group, and only the first used to be switched.
+    private func showFurniture() {
+        for group in scene?.rootNode.childNodes(passingTest: { n, _ in n.name == "furniture" })
+            ?? [] { group.isHidden = !showsFurniture }
     }
 
     private func build() async {
@@ -146,7 +140,7 @@ struct ModelPreviewView: View {
             built.rootNode.addChildNode(eye)
             camera = eye
             scene = built
-            furniture?.isHidden = !showsFurniture
+            showFurniture()
         } catch {
             failure = error.localizedDescription
             return
@@ -158,8 +152,8 @@ struct ModelPreviewView: View {
     private struct Loaded: @unchecked Sendable { let scene: SCNScene }
 
     private func layPhotographs() async {
-        coverage = []
-        progress = nil
+        laying.coverage = []
+        laying.step = nil
         guard hasPhotographs else { return }
         let layer = SCNNode()
         layer.isHidden = !showsPhotographs
@@ -176,15 +170,15 @@ struct ModelPreviewView: View {
             }
         }.filter { !($0.1.surfaceFrames ?? []).isEmpty }
         for (i, (level, room, index)) in work.enumerated() {
-            progress = work.count == 1 ? "Laying photographs on the walls"
+            laying.step = work.count == 1 ? "Laying photographs on the walls"
                 : "Laying photographs on the walls, room \(i + 1) of \(work.count)"
             guard let built = await PhotographStore.shared.panels(
                 for: room, at: index, on: level, folder: folder, version: version
             ), !Task.isCancelled else { return }
             for panel in built.panels { layer.addChildNode(SurfacePhotographs.node(for: panel)) }
-            coverage += built.coverage
+            laying.coverage += built.coverage
         }
-        progress = nil
+        laying.step = nil
     }
 
     /// One room, one level, or the whole house.
@@ -195,6 +189,52 @@ struct ModelPreviewView: View {
         if let room { shown.rooms = shown.rooms.filter { $0.id == room } }
         trimmed.levels = [shown]
         return trimmed
+    }
+}
+
+/// How far the photographs have got.
+///
+/// An object, read only by the note that shows it. As state of the page it redrew the whole
+/// page with each room laid, toolbar included, and a menu open at the time lost its place:
+/// "Move to another floor" was tapped and its list of floors never opened.
+@MainActor @Observable
+private final class PhotographProgress {
+    var step: String?
+    var coverage: [SurfacePhotographs.Coverage] = []
+
+    var average: Double {
+        coverage.isEmpty ? 0
+            : coverage.reduce(0) { $0 + $1.fraction } / Double(coverage.count)
+    }
+}
+
+/// Says how much of what is on screen is really photographed, and what to do about it.
+private struct PhotographStatus: View {
+    let laying: PhotographProgress
+    let hasPhotographs: Bool
+    let showCoverage: () -> Void
+
+    var body: some View {
+        Group {
+            if let step = laying.step {
+                Label { Text(step) } icon: { ProgressView() }
+            } else if !hasPhotographs {
+                Text("No photographs to lay here. Scan a room with “Photograph the walls” on "
+                     + "in Settings to see them.")
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Button(action: showCoverage) {
+                    Label("Photographs cover "
+                          + laying.average.formatted(.percent.precision(.fractionLength(0))),
+                          systemImage: "info.circle")
+                }
+            }
+        }
+        .font(Theme.Face.note)
+        .padding(.horizontal, Theme.Space.section)
+        .padding(.vertical, Theme.Space.row)
+        .glassEffect(.regular, in: .rect(cornerRadius: Theme.Radius.card))
+        .padding(.horizontal, Theme.Space.row)
     }
 }
 

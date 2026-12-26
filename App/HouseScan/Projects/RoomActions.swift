@@ -57,70 +57,113 @@ extension DocumentStore {
     }
 }
 
+/// What was picked from a room's menu, waiting to be asked about or carried out.
+enum RoomAction { case rename, scanAgain, lineUp, delete }
+
 /// Everything that can be done to a room as a whole, behind one button.
 ///
-/// None of this existed: a room kept under the wrong name, on the wrong level or scanned
-/// badly was there for good.
+/// It only says what was picked. The questions that follow belong to the page, through
+/// `roomActions`: hung on the menu itself they were raised by a button in the middle of
+/// closing, and on a phone "Delete room" could be tapped with nothing at all happening.
 struct RoomMenu: View {
     @Environment(AppModel.self) private var model
     let room: Room
     let level: Level
-    /// The room is gone; whatever shows it should close.
-    var removed: () -> Void = {}
-
-    @State private var renaming = false
-    @State private var name = ""
-    @State private var confirmingDelete = false
-    @State private var liningUp = false
-    @State private var rescan: ScanRequest?
+    @Binding var action: RoomAction?
+    /// The room is on another floor now.
+    var moved: (LevelID) -> Void = { _ in }
 
     var body: some View {
         Menu("Room actions", systemImage: "ellipsis") {
-            Button("Rename", systemImage: "pencil") { name = room.name; renaming = true }
+            Button("Rename", systemImage: "pencil") { action = .rename }
             if !model.project.isSample {
-                Button("Scan again", systemImage: "camera.viewfinder") {
-                    rescan = ScanRequest(level: level, replacing: room.id)
-                }
+                Button("Scan again", systemImage: "camera.viewfinder") { action = .scanAgain }
             }
             if level.rooms.count > level.roomsMoving(with: room.id).count {
                 Button("Line up with other rooms", systemImage: "arrow.up.and.down.and.arrow.left.and.right") {
-                    liningUp = true
+                    action = .lineUp
                 }
             }
             if model.project.levels.count > 1 {
-                Menu("Move to another level", systemImage: "square.3.layers.3d") {
+                Menu("Move to another floor", systemImage: "square.3.layers.3d") {
                     ForEach(model.project.levels.filter { $0.id != level.id }) { target in
                         Button(target.name) {
                             model.update { $0.moveRoom(room.id, to: target.id) }
+                            // To where it went: the room's own page looks the same on any
+                            // floor, so staying on it looked as if nothing had happened.
+                            moved(target.id)
                         }
                     }
                 }
             }
             Divider()
-            Button("Delete room", systemImage: "trash", role: .destructive) {
-                confirmingDelete = true
-            }
+            Button("Delete room", systemImage: "trash", role: .destructive) { action = .delete }
         }
-        .alert("Rename room", isPresented: $renaming) {
-            TextField("Name", text: $name)
-            Button("Cancel", role: .cancel) {}
-            Button("Rename") {
-                let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmed.isEmpty else { return }
-                model.update { $0.editRoom(room.id) { $0.name = trimmed } }
+    }
+}
+
+extension View {
+    /// Asks about, and carries out, whatever was picked from a room's menu.
+    ///
+    /// - Parameter removed: the room is about to go; whatever shows it should close.
+    func roomActions(
+        _ action: Binding<RoomAction?>, room: Room, level: Level, removed: @escaping () -> Void
+    ) -> some View {
+        modifier(RoomActions(action: action, room: room, level: level, removed: removed))
+    }
+}
+
+private struct RoomActions: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Binding var action: RoomAction?
+    let room: Room
+    let level: Level
+    let removed: () -> Void
+    @State private var name = ""
+
+    private func isPicked(_ wanted: RoomAction) -> Binding<Bool> {
+        .init(get: { action == wanted }, set: { if !$0, action == wanted { action = nil } })
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: action) { if action == .rename { name = room.name } }
+            .alert("Rename room", isPresented: isPicked(.rename)) {
+                TextField("Name", text: $name)
+                Button("Cancel", role: .cancel) {}
+                Button("Rename") {
+                    let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !trimmed.isEmpty else { return }
+                    model.update { $0.editRoom(room.id) { $0.name = trimmed } }
+                }
             }
-        }
-        .confirmationDialog(
-            "Delete \(room.name)?", isPresented: $confirmingDelete, titleVisibility: .visible
-        ) {
-            Button("Delete room", role: .destructive) {
-                removed()
-                model.removeRoom(room.id)
+            .alert("Delete \(room.name)?", isPresented: isPicked(.delete)) {
+                Button("Cancel", role: .cancel) {}
+                Button("Delete room", role: .destructive) {
+                    removed()
+                    model.removeRoom(room.id)
+                }
+            } message: {
+                Text("Its scan, readings and photographs are deleted. This cannot be undone.")
             }
-        } message: {
-            Text("Its scan, readings and photographs are deleted. This cannot be undone.")
-        }
-        .sheet(isPresented: $liningUp) { LineUpView(levelID: level.id, roomID: room.id) }
-        .fullScreenCover(item: $rescan) { ScanScreen(request: $0) }
+            .sheet(isPresented: isPicked(.lineUp)) {
+                LineUpView(levelID: level.id, roomID: room.id)
+            }
+            .fullScreenCover(isPresented: isPicked(.scanAgain)) {
+                ScanScreen(request: ScanRequest(level: level, replacing: room.id))
+            }
+    }
+}
+
+/// In place of a page whose subject has been deleted. A destination with nothing to show is
+/// a blank white screen, which reads as a crash.
+struct GoneView: View {
+    let what: String
+
+    var body: some View {
+        EmptyState(icon: "questionmark.square.dashed", title: "This \(what) is gone",
+                   message: "It was deleted. Go back to see what is left.")
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.paper.ignoresSafeArea())
     }
 }

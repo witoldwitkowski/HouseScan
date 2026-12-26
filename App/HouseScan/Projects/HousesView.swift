@@ -28,9 +28,9 @@ struct HousesView: View {
                             .bookRow()
                             .swipeActions(edge: .trailing) {
                                 if house.url != nil {
-                                    Button("Delete", role: .destructive) {
-                                        pendingDelete = house
-                                    }
+                                    // No destructive role: that takes the row away before
+                                    // the question has been answered.
+                                    Button("Delete") { pendingDelete = house }.tint(.red)
                                 }
                             }
                     }
@@ -78,7 +78,7 @@ struct HousesView: View {
                 // Also in the toolbar, because the row version sits under the list of
                 // surveys and a surveyor with a season's work saved cannot reach it.
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("New house", systemImage: "plus") { naming = true }
+                    Button("New house", systemImage: "plus") { newName = ""; naming = true }
                 }
             }
             .task { await reload() }
@@ -97,13 +97,12 @@ struct HousesView: View {
                     Task { await reload() }
                 }
             }
-            .confirmationDialog(
+            .alert(
                 "Delete \(pendingDelete?.name ?? "this house")?",
                 isPresented: .init(
                     get: { pendingDelete != nil },
                     set: { if !$0 { pendingDelete = nil } }
-                ),
-                titleVisibility: .visible
+                )
             ) {
                 Button("Delete", role: .destructive) { confirmDelete() }
                 Button("Cancel", role: .cancel) { pendingDelete = nil }

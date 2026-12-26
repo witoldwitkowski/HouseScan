@@ -151,8 +151,11 @@ struct LevelPlanView: View {
     @Environment(AppModel.self) private var model
     let level: Level
     var scan: () -> Void = {}
-    var rename: () -> Void = {}
-    var delete: () -> Void = {}
+    /// The floor is about to go, and this page with it.
+    var removed: () -> Void = {}
+    @State private var renaming = false
+    @State private var name = ""
+    @State private var confirmingDelete = false
     /// 3D first. It is what a floor was scanned for, and it used to be behind two taps.
     @State private var mode: Mode = .model
     @State private var showsRooms = true
@@ -200,12 +203,35 @@ struct LevelPlanView: View {
             if !model.display.isSample {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("Floor actions", systemImage: "ellipsis") {
-                        Button("Rename floor", systemImage: "pencil", action: rename)
-                        Button("Delete floor", systemImage: "trash", role: .destructive,
-                               action: delete)
+                        Button("Rename floor", systemImage: "pencil") {
+                            name = level.name
+                            renaming = true
+                        }
+                        Button("Delete floor", systemImage: "trash", role: .destructive) {
+                            confirmingDelete = true
+                        }
                     }
                 }
             }
+        }
+        // Asked by this page. The house screen used to ask, from underneath, where a question
+        // is never shown: both buttons did nothing.
+        .alert("Rename floor", isPresented: $renaming) {
+            TextField("Name", text: $name)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") { model.update { $0.renameLevel(level.id, to: name) } }
+        }
+        .alert("Delete \(level.name)?", isPresented: $confirmingDelete) {
+            Button("Cancel", role: .cancel) {}
+            Button("Delete floor", role: .destructive) {
+                removed()
+                model.removeLevel(level.id)
+            }
+        } message: {
+            Text(level.rooms.isEmpty
+                 ? "There are no rooms on it."
+                 : "Its \(level.rooms.count) room\(level.rooms.count == 1 ? "" : "s"), with "
+                   + "their readings and photographs, are deleted. This cannot be undone.")
         }
     }
 

@@ -372,3 +372,11 @@ Tests: 269 unit, 31 UI.
   measuring list folds away (D69).
 - The solver no longer reports failure when all that is left is rounding.
 - Tests: 277 unit, 31 UI. Not yet tried on a phone: how long the floor pictures take there.
+
+## Phase 19 — Every button does something
+
+- Room and floor menus ask from the page itself; deleting or moving a room leaves you on a floor
+  (D70). A room's menu is on its 3D page too.
+- A reading taken back leaves the list at once. The furniture switch works on every floor.
+  Scanning from one of the sample's floors no longer leaves a dead page behind.
+- Tests: 277 unit, 44 UI.

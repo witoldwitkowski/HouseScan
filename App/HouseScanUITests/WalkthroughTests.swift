@@ -122,7 +122,7 @@ final class WalkthroughTests: XCTestCase {
         app.buttons["Room actions"].tap()
         app.buttons["Delete room"].tap()
         see(text(app, containing: "cannot be undone"), "deleting must ask first")
-        app.buttons["Delete room"].firstMatch.tap()
+        app.alerts.buttons["Delete room"].tap()
         see(app.staticTexts["No rooms yet"], "an emptied house should invite a scan again")
     }
 
@@ -228,7 +228,7 @@ final class WalkthroughTests: XCTestCase {
         row.swipeLeft()
         app.buttons["Delete"].firstMatch.tap()
         see(text(app, containing: "cannot be undone"), "deleting must ask first")
-        app.buttons["Delete"].firstMatch.tap()
+        app.alerts.buttons["Delete"].tap()
         see(app.staticTexts["Sample House"], "deleting the last house falls back to the sample")
     }
 

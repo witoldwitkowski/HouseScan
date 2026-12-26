@@ -1027,3 +1027,20 @@ folded row. The pictures are rendered from the exporter's output, like the 3D vi
 
 **Why.** The model is what people scan for and it was three taps down, under a list of rooms and
 walls. Photographs are laid by one actor, a room at a time, and not while the scanner is open.
+
+## D70 — A page asks its own questions
+
+**What.** Alerts, sheets and covers hang on the page they concern: never on a toolbar menu, and
+never on a page underneath. After a room or floor is deleted or moved, the app goes to the floor
+that is left, and a page whose subject has gone says so.
+
+**Why.** "Rename floor" and "Delete floor" set a flag on the house screen, underneath, where an
+alert is never shown: both did nothing, every time. The room's menu asked from the menu itself,
+while it was closing. That worked in the simulator and not on a phone, where the same tap left
+no trace in the saved house. Deleting a room by way of 3D ended on a blank page.
+
+**Also.** Progress that changes while a page is open is kept in an object read by the one view
+that shows it. As page state it redrew the toolbar, and an open menu lost its place.
+
+**Tests.** `ButtonTests` presses the buttons and checks where each leaves you. The ones it cannot
+reach need a camera: finishing a room, the photo round, and reading a laser's screen.

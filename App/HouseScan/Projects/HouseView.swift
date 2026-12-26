@@ -13,14 +13,10 @@ struct HouseView: View {
     @State private var scanTarget: ScanRequest?
     @State private var path = NavigationPath()
     @State private var showingHouses = false
-    @State private var naming: LevelNaming?
+    @State private var namingFloor = false
     @State private var levelName = ""
-    @State private var deletingLevel: Level?
     @State private var liningUp: LineUpRequest?
     @State private var showsMeasuring = false
-
-    /// What the level-name alert is for.
-    private enum LevelNaming { case adding, renaming(LevelID) }
 
     private struct LineUpRequest: Identifiable {
         let level: LevelID
@@ -73,29 +69,10 @@ struct HouseView: View {
                     }
                 }
             }
-            .alert(
-                namingTitle,
-                isPresented: .init(get: { naming != nil }, set: { if !$0 { naming = nil } })
-            ) {
+            .alert("New floor", isPresented: $namingFloor) {
                 TextField("Name", text: $levelName)
                 Button("Cancel", role: .cancel) {}
-                Button("Save") { [naming] in nameLevel(naming) }
-            }
-            .confirmationDialog(
-                "Delete \(deletingLevel?.name ?? "floor")?",
-                isPresented: .init(get: { deletingLevel != nil },
-                                   set: { if !$0 { deletingLevel = nil } }),
-                titleVisibility: .visible, presenting: deletingLevel
-            ) { level in
-                Button("Delete floor", role: .destructive) {
-                    path = NavigationPath()
-                    model.removeLevel(level.id)
-                }
-            } message: { level in
-                Text(level.rooms.isEmpty
-                     ? "There are no rooms on it."
-                     : "Its \(level.rooms.count) room\(level.rooms.count == 1 ? "" : "s"), with "
-                       + "their readings and photographs, are deleted. This cannot be undone.")
+                Button("Save") { model.update { $0.addLevel(named: levelName) } }
             }
             .sheet(item: $liningUp) { LineUpView(levelID: $0.level, roomID: $0.room) }
             .sheet(isPresented: $showingHouses) { HousesView() }
@@ -123,7 +100,11 @@ struct HouseView: View {
     /// the sample is never written to disk — so the room would be gone by the next launch.
     private func startScan(into level: Level? = nil) {
         Task {
-            if model.project.isSample { await model.newHouse(named: "My House") }
+            if model.project.isSample {
+                // The page open may be one of the sample's floors, which are about to go.
+                path = NavigationPath()
+                await model.newHouse(named: "My House")
+            }
             // The level exists before the scan does, so that a visit is always into
             // something with an identity rather than into a name.
             if model.project.levels.isEmpty {
@@ -152,19 +133,6 @@ struct HouseView: View {
 
     // MARK: Levels
 
-    private var namingTitle: String {
-        if case .renaming = naming { return "Rename floor" }
-        return "New floor"
-    }
-
-    private func nameLevel(_ purpose: LevelNaming?) {
-        switch purpose {
-        case .adding: model.update { $0.addLevel(named: levelName) }
-        case .renaming(let id): model.update { $0.renameLevel(id, to: levelName) }
-        case nil: break
-        }
-    }
-
     private var addLevelMenu: some View {
         Menu {
             let names = Set(model.display.levels.map(\.name))
@@ -175,7 +143,7 @@ struct HouseView: View {
             if !names.contains("Basement") {
                 Button("Basement") { model.update { $0.addLevel(named: "Basement", below: true) } }
             }
-            Button("Another name…") { levelName = ""; naming = .adding }
+            Button("Another name…") { levelName = ""; namingFloor = true }
         } label: {
             Label("Add a floor", systemImage: "square.3.layers.3d")
                 .font(Theme.Face.row)
@@ -290,9 +258,10 @@ struct HouseView: View {
             if let level = model.display.levels.first(where: { $0.id == id }) {
                 LevelPlanView(
                     level: level, scan: { startScan(into: level) },
-                    rename: { levelName = level.name; naming = .renaming(level.id) },
-                    delete: { deletingLevel = level }
+                    removed: { path = NavigationPath() }
                 )
+            } else {
+                GoneView(what: "floor")
             }
         }
         .navigationDestination(for: WholeHouse.self) { _ in ModelPreviewView() }
@@ -300,7 +269,11 @@ struct HouseView: View {
             if let level = model.display.levels.first(where: {
                 $0.rooms.contains { $0.id == link.room }
             }) {
-                ModelPreviewView(level: level, room: link.room, leadsToDetails: true)
+                ModelPreviewView(level: level, room: link.room, leadsToDetails: true) {
+                    show(floor: $0 ?? level.id, without: $0 == nil ? link.room : nil)
+                }
+            } else {
+                GoneView(what: "room")
             }
         }
         .navigationDestination(for: RoomID.self) { id in
@@ -308,12 +281,24 @@ struct HouseView: View {
                 .lazy.compactMap({ level in
                     level.rooms.first { $0.id == id }.map { (level, $0) }
                 }).first {
-                RoomView(room: found.1, level: found.0)
+                RoomView(room: found.1, level: found.0) {
+                    show(floor: $0 ?? found.0.id, without: $0 == nil ? id : nil)
+                }
+            } else {
+                GoneView(what: "room")
             }
         }
     }
 
     private struct WholeHouse: Hashable {}
+
+    /// Back to a floor, or to the house when the room leaving was the last one on it.
+    private func show(floor: LevelID, without room: RoomID?) {
+        path = NavigationPath()
+        if room == nil || model.display.level(id: floor)?.rooms.contains(where: { $0.id != room }) == true {
+            path.append(floor)
+        }
+    }
 
     // MARK: Floors
 
@@ -502,8 +487,8 @@ private struct DraftNotice: View {
             .tint(Theme.measured)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .confirmationDialog("Discard this room?", isPresented: $confirming,
-                            titleVisibility: .visible) {
+        .alert("Discard this room?", isPresented: $confirming) {
+            Button("Cancel", role: .cancel) {}
             Button("Discard room", role: .destructive, action: discard)
         } message: {
             Text("The scan and its photographs are deleted.")

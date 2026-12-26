@@ -6,7 +6,9 @@ struct RoomView: View {
     @Environment(AppModel.self) private var model
     let room: Room
     let level: Level
-    @Environment(\.dismiss) private var dismiss
+    /// Where to go once the room is deleted, or has moved to the floor given.
+    var leave: (LevelID?) -> Void = { _ in }
+    @State private var action: RoomAction?
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var measuring: HouseScanCore.Measurement?
     @State private var improvement: Improvement?
@@ -131,7 +133,10 @@ struct RoomView: View {
                 if !taken.isEmpty {
                     SectionHead("Readings", trailing: "\(taken.count)")
                         .padding(.horizontal, Theme.Space.section)
-                    ForEach(taken) { reading in
+                    // Under an identity of its own. A reading taken back moves to the list
+                    // above, and while it was the same row in both, the lazy stack went on
+                    // drawing it here: "Remove reading" looked as if it did nothing.
+                    ForEach(taken, id: \.idWhenTaken) { reading in
                         Button { measuring = reading } label: {
                             ReadingRow(measurement: reading, room: room)
                                 .contentShape(.rect)
@@ -205,11 +210,16 @@ struct RoomView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                RoomMenu(room: room, level: level) { dismiss() }
+                RoomMenu(room: room, level: level, action: $action) { leave($0) }
             }
         }
+        .roomActions($action, room: room, level: level) { leave(nil) }
         .navigationDestination(for: WallID.self) { id in
-            if let wall = model.accuracy(forWall: id) { WallDetailView(accuracy: wall) }
+            if let wall = model.accuracy(forWall: id) {
+                WallDetailView(accuracy: wall)
+            } else {
+                GoneView(what: "wall")
+            }
         }
         .sheet(item: $measuring) { measurement in
             MeasureFlowView(measurement: measurement, room: room, level: level) { saved in
@@ -271,6 +281,10 @@ struct RoomView: View {
         }
         .padding(.vertical, Theme.Space.tight)
     }
+}
+
+private extension HouseScanCore.Measurement {
+    var idWhenTaken: String { "taken-\(id.raw)" }
 }
 
 /// A reading, taken or still wanted, with a drawing of what it measures.
