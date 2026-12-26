@@ -207,7 +207,7 @@ Pro Max, iOS 27.3.
 **Still open.** Rooms scanned on separate visits to the scanner are in separate coordinate
 spaces: continuity holds within one visit, because the AR session is kept alive, but not
 across visits. That needs `ARWorldMap` saved to the package and relocalised on return,
-which remains the largest unbuilt item.
+which remains the largest unbuilt item. (Built in Phase 14.)
 
 ## Phase 10 — Naming rooms from photographs
 
@@ -291,3 +291,84 @@ Two UI tests cover it: the scan button must exist *and* be hittable, and the tab
 hold exactly four things.
 
 Tests: 218 unit, 21 UI.
+
+## Phase 14 — A review with fresh eyes
+
+Whole journeys walked on the simulator, and what they turned up.
+
+- **Resuming.** Rooms from separate visits were laid on top of each other. Visits are now
+  relocalised from a saved AR map, or set apart and lined up by hand (D49). A captured but
+  unnamed room survives the app closing (D50).
+- **Real rooms had no readings to take**; only the fixture did (D52). Readings can be retaken
+  and removed, and the photograph of the meter is now actually kept.
+- **Photographs on the walls** (D51), and a room's photographs can be seen at all.
+- **The 3D view was blank** for the sample too, and had a passing test (D53).
+- **Dead ends**: levels can be added, renamed and deleted; rooms renamed, moved, rescanned
+  and deleted; a refused camera says so; discarding asks first; the open house can be deleted.
+- **Data loss**: a house name with a slash vanished on relaunch; failed saves were silent;
+  a damaged file fell back to the sample without a word. The last good model is kept beside
+  the current one.
+- **Smaller**: window sills were always 0 on real scans; the reading check compared against
+  the wrong line of the wall; the SVG export wrote one level; the units picker did nothing.
+- **An icon** (D54).
+
+**Not verified: anything needing the camera.** Relocalisation, RoomPlan on the app's own AR
+session, taking the wall photographs, and recovering from a phone call mid-scan compile for
+the device but have not been run on one. Check these first: scan a room, leave, come back
+and scan the next; then the same with "Scan without lining up".
+
+Tests: 242 unit, 28 UI.
+
+## Phase 15 — Someone's first five minutes
+
+- **A tour, scan tips and a checklist** (D55), and a help section with seven articles.
+- **"Which wall?"** Drawings of the room beside every wall and reading (D57).
+- **Charts** redrawn: walls split by what to do about them, bars on one scale, and what
+  limits a wall as ranked bars (D56). Saving a reading says what it was worth.
+- **Review** leads with its checks, not with an API bill of $0.0000.
+- **Type** follows the reader's text size everywhere; much of it was fixed.
+- **Plain words**: "datum", "converged" and "95% confidence" are gone from the screens. (The PDF for a builder keeps the last.)
+- **Fixed on the way**: walls in L-shaped rooms had each other's names (D58).
+
+The scan tips and the hint during a scan have not been seen over a live camera.
+
+Tests: 245 unit, 31 UI.
+
+## Phase 16 — What the first real two-room scan showed
+
+- **Rooms joined by measurement** (D59), with doorway matching behind it (D60). An existing
+  house with a misplaced room is offered the repair on the House screen.
+- **Sharper and more photographs**, a "Hold still" prompt, positions that follow ARKit's
+  corrections (D61).
+- **A bar under the camera** instead of glass over RoomPlan's model, and a suggestion to
+  finish a large scan (D62).
+- **`scan-log.txt`** is kept beside each room's capture: joins, shifts, sizes.
+
+Checked against the real scan: the doorway match and the repair. **Not verified on a phone**:
+undoing the origin shift as it happens, the prompt, pinned photographs, and the bar.
+
+Tests: 259 unit, 31 UI.
+
+## Phase 17 — A bedroom under a roof
+
+- **Sloping ceilings** with knee walls and dormers (D63), and an outline that survives a room
+  with many corners (D64). Both also repair rooms already scanned.
+- **Photographs** evened out and mixed (D65), more of them, on ceilings and slopes too, and a
+  round for the gaps (D66).
+- **Fixed on the way**: a white line above the scan bar; "Big scans drift" after 11 metres.
+
+Checked against the real capture and its 37 photographs. **Not verified on a phone**: the
+photograph round.
+
+Tests: 269 unit, 31 UI.
+
+## Phase 18 — Rooms that meet, and 3D first
+
+- Walls are moved from the face RoomPlan draws to the middle of the wall; inside dimensions and
+  floor areas are right by about 4½ inches a room (D67).
+- Rooms are aligned by shared walls and doorways before each solve, and shared walls are held to
+  one line (D68).
+- The house screen is a picture of each floor; floors open to rooms, rooms open in 3D, and the
+  measuring list folds away (D69).
+- The solver no longer reports failure when all that is left is rounding.
+- Tests: 277 unit, 31 UI. Not yet tried on a phone: how long the floor pictures take there.

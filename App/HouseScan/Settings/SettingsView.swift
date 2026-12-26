@@ -16,9 +16,10 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                buildingSection
+                helpSection
                 meterSection
                 unitsSection
+                buildingSection
                 modelsSection
                 aboutSection
             }
@@ -36,6 +37,20 @@ struct SettingsView: View {
                 }
             }
             .task { refreshKeyStatus() }
+        }
+    }
+
+    // MARK: Help
+
+    private var helpSection: some View {
+        Section("Help") {
+            NavigationLink { HelpTopics() } label: {
+                Label("How to use HouseScan", systemImage: "questionmark.circle")
+            }
+            Button("Show the tour again", systemImage: "play.circle") {
+                dismiss()
+                withAnimation { model.isShowingTour = true }
+            }
         }
     }
 
@@ -61,10 +76,8 @@ struct SettingsView: View {
             Text("How this house was built")
         } footer: {
             Explanation(
-                "Sets the floor under every tolerance HouseScan reports. A wall bows and "
-                + "leans whatever you measure it with, and an older house moves more. "
-                + "Getting this wrong will not move a single dimension — it will only make "
-                + "the app over- or under-confident about them."
+                "Every wall bows and leans a little, and more so in an older house. This "
+                + "changes how sure HouseScan says it is. It never changes a dimension."
             )
         }
     }
@@ -107,12 +120,8 @@ struct SettingsView: View {
     // MARK: Units
 
     private var unitsSection: some View {
-        Section("Units") {
-            Picker("Show", selection: unitBinding) {
-                Text("Feet and inches, then metric").tag(UnitDisplay.both)
-                Text("Feet and inches only").tag(UnitDisplay.imperial)
-                Text("Metric only").tag(UnitDisplay.metric)
-            }
+        // There was a units picker here that nothing read. Every length is shown both ways.
+        Section("Accuracy") {
             Picker("Accuracy target", selection: targetBinding) {
                 Text("½ inch").tag(Length.fromInches(0.5))
                 Text("1 inch").tag(Length.fromInches(1))
@@ -131,10 +140,10 @@ struct SettingsView: View {
         )
     }
 
-    private var unitBinding: Binding<UnitDisplay> {
+    private var surfacesBinding: Binding<Bool> {
         Binding(
-            get: { model.settings.unitDisplay },
-            set: { value in model.updateSettings { $0.unitDisplay = value } }
+            get: { model.settings.photographsSurfaces },
+            set: { value in model.updateSettings { $0.photographsSurfaces = value } }
         )
     }
 
@@ -152,6 +161,13 @@ struct SettingsView: View {
     @ViewBuilder
     private var modelsSection: some View {
         Section {
+            Toggle("Photograph the walls", isOn: surfacesBinding)
+                .tint(Theme.measured)
+            Text("Takes up to 20 photographs during each scan and lays them on the walls and "
+                 + "floor in 3D. It is approximate, and can be switched off there too. They "
+                 + "stay on this device, in the house’s folder, and never affect a dimension.")
+                .font(Theme.Face.caption)
+                .foregroundStyle(.secondary)
             Toggle("Name rooms from photographs", isOn: photoNamingBinding)
                 .tint(Theme.measured)
             Text("Sends a few photographs from each scan to "
@@ -219,12 +235,12 @@ struct SettingsView: View {
             }
             FactRow("Spent so far", String(format: "$%.4f", model.ledger.totalUSD))
         } header: {
-            Text("Review")
+            Text("Naming rooms")
         } footer: {
             Explanation(
                 "Your key is kept in the device keychain and is never written into a "
                 + "project, an export or a log. HouseScan works entirely offline without "
-                + "one — you only need it for the optional review pass."
+                + "one — it is only used to suggest room names."
             )
         }
     }
@@ -273,9 +289,8 @@ struct SettingsView: View {
 
 /// Asked once, because getting it wrong spoils every reading by the length of the meter.
 ///
-/// No navigation bar: the question is the title, and a second title above it would only
-/// repeat it. The two answers are the only way out, so there is no Cancel.
-struct ReferenceEdgeSheet: View {
+/// Fills the measuring sheet until it is answered; the reading follows straight on.
+struct ReferenceEdgeQuestion: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -300,11 +315,10 @@ struct ReferenceEdgeSheet: View {
                 }
 
                 Explanation(
-                    "Most meters measure from the back edge: you press the back against the "
-                    + "wall and read the distance to the far side. Getting this wrong puts "
-                    + "every reading out by the whole length of the meter — "
-                    + DimensionFormatter.standard.prose(model.settings.meterBodyLength)
-                    + ", far more than anything else in this app."
+                    "Most measure from the back. If you are not sure, look for a small picture "
+                    + "of the meter on its screen, with an arrow at one end. Getting this "
+                    + "wrong makes every reading out by the length of the meter, about "
+                    + DimensionFormatter.standard.prose(model.settings.meterBodyLength) + "."
                 )
                 .padding(.horizontal, Theme.Space.section)
 
@@ -327,20 +341,15 @@ struct ReferenceEdgeSheet: View {
                 Explanation("You can change this later in Settings.")
                     .padding(.horizontal, Theme.Space.section)
             }
-            .padding(.vertical, Theme.Space.chapter)
+            .padding(.vertical, Theme.Space.row)
         }
         .background(Theme.paper.ignoresSafeArea())
-        // The sheet is presented outside the tab view, so it does not inherit its tint and
-        // the prominent button came out in stock iOS blue — the one piece of borrowed
-        // colour in the app, on the very first screen anyone sees.
         .tint(Theme.measured)
-        .presentationDetents([.large])
-        .interactiveDismissDisabled()
     }
 
     private func edgeOption(_ title: String, _ detail: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.system(size: 17, weight: .semibold))
+            Text(title).font(.headline)
             Text(detail).font(Theme.Face.note).lineLimit(nil)
         }
         .multilineTextAlignment(.leading)

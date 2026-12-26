@@ -42,7 +42,30 @@ public struct InsideDimensions: Sendable {
             let p = node.position + offsets.offset(room: room, node: node.index)
             points.append(((p - centroid).angle, p))
         }
-        return points.sorted { $0.angle < $1.angle }.map(\.p)
+        let ring = points.sorted { $0.angle < $1.angle }.map(\.p)
+        // Going round by angle only works where every corner can be seen from the middle.
+        // Alcoves and dormers cannot, and the ring would cut across them, so there the
+        // corners are taken in the order the room's own outline passes them.
+        let whole = r.insideFloorOutline
+        guard whole.count >= 3, !Polygon2.isFan(whole) else { return ring }
+        let ordered = ring.map { ($0, Self.progress(of: $0, along: whole)) }
+            .sorted { $0.1 < $1.1 }.map(\.0)
+        let close = abs(Polygon2.area(ordered) - Polygon2.area(whole)) < 0.15 * Polygon2.area(whole)
+        return Polygon2.isSimple(ordered) && close ? ordered : whole
+    }
+
+    /// How far round an outline the place nearest to a point is.
+    private static func progress(of p: Point2, along outline: [Point2]) -> Double {
+        var travelled = 0.0
+        var best = (distance: Double.infinity, at: 0.0)
+        for i in outline.indices {
+            let side = Segment2(a: outline[i], b: outline[(i + 1) % outline.count])
+            let t = side.closestParameter(to: p)
+            let d = (side.a + (side.b - side.a) * t).distance(to: p)
+            if d < best.distance { best = (d, travelled + t * side.length) }
+            travelled += side.length
+        }
+        return best.at
     }
 
     public func insideFloorArea(room: RoomID) -> Double {

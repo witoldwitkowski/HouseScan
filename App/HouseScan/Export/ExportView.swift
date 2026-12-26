@@ -13,7 +13,7 @@ struct ExportView: View {
     @State private var failure: String?
 
     enum Format: String, CaseIterable, Identifiable {
-        case inventory, floorPlans, usdz, sweetHome, svg
+        case floorPlans, inventory, usdz, sweetHome, svg
         var id: String { rawValue }
 
         var title: String {
@@ -29,18 +29,15 @@ struct ExportView: View {
         var detail: String {
             switch self {
             case .inventory:
-                "Every room and wall with its dimensions and its tolerance. The document to "
-                + "hand a builder."
+                "Every wall with its length and its ±. Good for a builder."
             case .floorPlans:
-                "One page per level, dimensioned in both units, with doors, windows and "
-                + "stairs."
+                "A PDF with every dimension, one page for each level. Good for most people."
             case .usdz:
-                "Opens in Quick Look on any Apple device, and in most 3D software."
+                "Opens on any iPhone, iPad or Mac, and in most 3D software."
             case .sweetHome:
-                "Opens in Sweet Home 3D for furniture planning. Walls, rooms and openings "
-                + "come through as editable objects."
+                "For trying out furniture on a computer, with the free Sweet Home 3D app."
             case .svg:
-                "Vector plans, one per level, for drawing software."
+                "SVG files, one for each level, for drawing software."
             }
         }
 
@@ -60,11 +57,22 @@ struct ExportView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     Explanation(
-                        "Exports are built from the corrected model, with every reading "
-                        + "applied. Your original scans are never changed."
+                        model.display.allRooms.isEmpty
+                        ? "There is nothing to export yet. Scan a room first."
+                        : "Made fresh each time from your latest scans and readings."
                     )
                     .padding(.horizontal, Theme.Space.section)
                     .padding(.bottom, Theme.Space.section)
+
+                    if let level = model.display.levels.max(by: { $0.rooms.count < $1.rooms.count }),
+                       !level.rooms.isEmpty {
+                        let overview = FloorPlanExporter().overview(for: level,
+                                                                    project: model.display)
+                        PlanCanvas(drawing: overview.drawing, padding: 14, labels: overview.labels)
+                            .frame(height: 180)
+                            .background(Theme.vellum)
+                            .padding(.bottom, Theme.Space.section)
+                    }
 
                     Rectangle()
                         .fill(Theme.ruleStrong)
@@ -97,7 +105,7 @@ struct ExportView: View {
                         .padding(.vertical, Theme.Space.row + 2)
                     }
                     .buttonStyle(.plain)
-                    .disabled(generating != nil || model.display.levels.isEmpty)
+                    .disabled(generating != nil || model.display.allRooms.isEmpty)
 
                     if i < Format.allCases.count - 1 {
                         Rectangle()
@@ -113,7 +121,7 @@ struct ExportView: View {
             .navigationTitle("Export")
             .navigationBarTitleDisplayMode(.inline)
             .sheet(item: $shareItem) { item in
-                ShareSheet(url: item.url)
+                ShareSheet(urls: item.urls)
             }
             .alert("Could not export", isPresented: .init(
                 get: { failure != nil }, set: { if !$0 { failure = nil } }
@@ -133,11 +141,12 @@ struct ExportView: View {
         Task {
             defer { generating = nil }
             do {
-                let url = try await Task.detached(priority: .userInitiated) {
+                let urls = try await Task.detached(priority: .userInitiated) {
                     try writeExport(format, project: project, reports: reports,
                                     construction: construction)
                 }.value
-                shareItem = ShareItem(url: url)
+                shareItem = ShareItem(urls: urls)
+                UserDefaults.standard.set(true, forKey: Seen.shared)
             } catch {
                 failure = error.localizedDescription
             }
@@ -150,11 +159,13 @@ struct ExportView: View {
 private func writeExport(
     _ format: ExportView.Format, project: Project,
     reports: [CorrectionReport], construction: ConstructionErrorModel
-) throws -> URL {
+) throws -> [URL] {
     let directory = URL.temporaryDirectory
         .appendingPathComponent("exports", isDirectory: true)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    let base = project.name.replacingOccurrences(of: " ", with: "-").lowercased()
+    // The same rule as the package's own folder: a slash in a house's name is not a path.
+    let base = DocumentStore.folderName(for: project.name)
+        .replacingOccurrences(of: " ", with: "-").lowercased()
 
     switch format {
     case .inventory:
@@ -163,44 +174,45 @@ private func writeExport(
             for: project, reports: reports, construction: construction
         )
         try data.write(to: url, options: .atomic)
-        return url
+        return [url]
 
     case .floorPlans:
         let url = directory.appendingPathComponent("\(base)-floor-plans.pdf")
         try FloorPlanExporter().pdf(for: project).write(to: url, options: .atomic)
-        return url
+        return [url]
 
     case .usdz:
         let url = directory.appendingPathComponent("\(base).usdz")
         try USDZExporter().usdz(for: project).write(to: url, options: .atomic)
-        return url
+        return [url]
 
     case .sweetHome:
         let url = directory.appendingPathComponent("\(base).sh3d")
         try SweetHome3DExporter().sh3d(for: project).write(to: url, options: .atomic)
-        return url
+        return [url]
 
     case .svg:
-        let url = directory.appendingPathComponent("\(base)-plans.svg")
-        guard let level = project.levels.first else {
-            throw CocoaError(.fileNoSuchFile)
+        // One file for every level. It used to be the first level only, whatever it said.
+        return try project.levels.filter { !$0.rooms.isEmpty }.enumerated().map { i, level in
+            let url = directory.appendingPathComponent(
+                "\(base)-\(i + 1)-\(MeshBuilder.slug(level.name)).svg")
+            let svg = FloorPlanExporter().svg(for: level, project: project)
+            try Data(svg.utf8).write(to: url, options: .atomic)
+            return url
         }
-        let svg = FloorPlanExporter().svg(for: level, project: project)
-        try Data(svg.utf8).write(to: url, options: .atomic)
-        return url
     }
 }
 
 struct ShareItem: Identifiable {
-    let url: URL
-    var id: String { url.path }
+    let urls: [URL]
+    var id: String { urls.map(\.path).joined() }
 }
 
 struct ShareSheet: UIViewControllerRepresentable {
-    let url: URL
+    let urls: [URL]
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        UIActivityViewController(activityItems: urls, applicationActivities: nil)
     }
 
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}

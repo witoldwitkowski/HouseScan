@@ -33,31 +33,43 @@ final class HouseScanUITests: XCTestCase {
     func testOpensOnTheHouse() {
         let app = launch()
         waitForSolve(app)
-        XCTAssertTrue(app.staticTexts["Basement"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.tabBars.buttons["Accuracy"].exists)
-
-        // The first floor is below a plan thumbnail, so it needs scrolling to.
-        let livingRoom = app.staticTexts["Living Room"]
-        var attempts = 0
-        while !livingRoom.exists && attempts < 6 {
-            app.collectionViews.firstMatch.swipeUp()
-            attempts += 1
-        }
-        XCTAssertTrue(livingRoom.exists, "the first floor's rooms should be reachable")
+        // Floors first, each a way into its rooms.
+        let floor = app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'First Floor, '")).firstMatch
+        for _ in 0..<6 where !(floor.exists && floor.isHittable) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(floor.exists, "every floor should be on the house screen")
+        floor.tap()
+        let room = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Living Room'")).firstMatch
+        XCTAssertTrue(room.waitForExistence(timeout: 10), "a floor lists its rooms")
+        room.tap()
+        XCTAssertTrue(app.navigationBars["Living Room"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Dimensions and readings"].exists, "a room opens in 3D")
     }
 
     func testTheReferenceEdgeIsAskedBeforeMeasuring() {
         // Without --confirmed the app must ask, because getting it wrong spoils every
         // reading by the length of the meter.
         let app = XCUIApplication()
-        app.launchArguments = ["--fresh"]
+        app.launchArguments = ["--fresh", "--unmeasured", "--room", "Great Room"]
         app.launch()
-        XCTAssertTrue(
-            app.staticTexts["Which end does your meter measure from?"]
-                .waitForExistence(timeout: 30)
-        )
+        let question = app.staticTexts["Which end does your meter measure from?"]
+        XCTAssertTrue(app.navigationBars["Great Room"].waitForExistence(timeout: 30))
+        // And not before: it used to be the first thing a new person saw.
+        XCTAssertFalse(question.exists, "nobody has a meter in their hand yet")
+        app.staticTexts["South wall"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["What limits it"].waitForExistence(timeout: 10))
+        let measure = app.buttons.matching(NSPredicate(
+            format: "label IN {'Measure this wall', 'Take it again'}")).firstMatch
+        for _ in 0..<5 where !(measure.exists && measure.isHittable) {
+            app.swipeUp(velocity: .slow)
+        }
+        measure.tap()
+        XCTAssertTrue(question.waitForExistence(timeout: 10))
         app.buttons.containing(.staticText, identifier: "Back edge").firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Sample House"].waitForExistence(timeout: 10))
+        XCTAssertTrue(
+            app.buttons["Type the reading instead"].waitForExistence(timeout: 10),
+            "answering must lead straight on to the reading"
+        )
     }
 
     func testEveryTabOpens() {
@@ -112,7 +124,7 @@ final class HouseScanUITests: XCTestCase {
     func testBuildingLimitedWallsAreNotSentBackToBeMeasured() {
         let app = launch("--tab", "accuracy")
         XCTAssertTrue(app.staticTexts["Accuracy"].waitForExistence(timeout: 30))
-        app.buttons["Building limited"].tap()
+        app.buttons["House limits"].tap()
         // The screen must say these cannot be improved, rather than listing them as work.
         let advice = app.staticTexts.containing(
             NSPredicate(format: "label CONTAINS[c] %@", "as good as they can get")
@@ -125,16 +137,19 @@ final class HouseScanUITests: XCTestCase {
     func testARoomShowsItsWallsAndTheirTolerances() {
         let app = launch("--room", "Great Room")
         XCTAssertTrue(app.navigationBars["Great Room"].waitForExistence(timeout: 30))
-        XCTAssertTrue(app.staticTexts["Walls"].exists)
-        XCTAssertTrue(app.staticTexts["South wall"].exists)
         XCTAssertTrue(app.staticTexts["Floor area"].exists)
+        let south = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS 'South wall'")).firstMatch
+        for _ in 0..<5 where !south.exists { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(app.staticTexts["Walls"].exists)
+        XCTAssertTrue(south.exists)
     }
 
     func testACathedralCeilingIsShownAsARange() {
         let app = launch("--room", "Great Room")
         XCTAssertTrue(app.navigationBars["Great Room"].waitForExistence(timeout: 30))
         XCTAssertTrue(
-            app.staticTexts["Ceiling, eave to ridge"].exists,
+            app.staticTexts["Ceiling, lowest to highest"].exists,
             "a 20-foot cathedral ceiling must not be reported as a single height"
         )
         let range = app.staticTexts.containing(
@@ -154,36 +169,42 @@ final class HouseScanUITests: XCTestCase {
 
     // MARK: Plan and model
 
-    func testALevelPlanOpensAndCanSwitchToThreeDimensions() {
+    func testAFloorOpensInThreeDimensionsAndCanSwitchToThePlan() {
         let app = launch("--plan", "First Floor")
         XCTAssertTrue(app.navigationBars["First Floor"].waitForExistence(timeout: 30))
-        app.buttons["3D"].tap()
+        XCTAssertTrue(app.buttons["3D"].isSelected, "the model comes first")
         // The USDZ is built off the main actor, so give it room.
         XCTAssertFalse(
             app.staticTexts["Could not build the model"].waitForExistence(timeout: 20),
             "the 3D preview should build from the USDZ exporter without failing"
         )
+        app.buttons["Plan"].tap()
+        XCTAssertTrue(app.buttons["Show dimensions"].waitForExistence(timeout: 10))
     }
 
     // MARK: Settings
 
     func testTheBuildingQualitySettingIsOfferedAndExplained() {
         let app = launch("--settings")
-        XCTAssertTrue(
-            app.staticTexts["How this house was built"].waitForExistence(timeout: 30)
-        )
-        XCTAssertTrue(app.staticTexts["Construction"].exists)
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 30))
         let caveat = app.staticTexts.containing(
             NSPredicate(format: "label CONTAINS[c] %@", "bows and leans")
         ).firstMatch
+        for _ in 0..<4 where !caveat.exists { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(app.staticTexts["How this house was built"].exists)
+        XCTAssertTrue(app.staticTexts["Construction"].exists)
         XCTAssertTrue(caveat.exists, "the setting must say what it does and does not change")
     }
 
     func testNoAPIKeyIsPresentByDefaultAndTheAppStillWorks() {
         let app = launch("--tab", "review")
-        XCTAssertTrue(app.staticTexts["No API key"].waitForExistence(timeout: 30))
-        // And the on-device checks still run, because they cost nothing and need no key.
-        XCTAssertTrue(app.staticTexts["Checks that run on this device"].exists)
+        // The on-device checks come first and need no key; the key is a footnote.
+        XCTAssertTrue(app.staticTexts["Checks"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts["Automatic room names"].exists)
+        XCTAssertFalse(
+            app.staticTexts.containing(NSPredicate(format: "label CONTAINS '$'"))
+                .firstMatch.exists, "nothing has been spent, so nothing should say so"
+        )
     }
 
     // MARK: Export
@@ -342,15 +363,12 @@ final class HouseScanUITests: XCTestCase {
         )
         XCTAssertTrue(scan.isHittable, "the scan button must be tappable, not under the tab bar")
 
-        // And in context, where the last room landed, naming the level it joins. The
-        // list is lazy, so this asks for the pattern rather than one particular level.
-        let perLevel = app.buttons.matching(
-            NSPredicate(format: "label BEGINSWITH 'Scan a room into '")
-        )
-        XCTAssertGreaterThan(
-            perLevel.count, 0,
-            "each level must offer to scan a room into itself"
-        )
+        // And in context, under the rooms of the floor it joins.
+        app.buttons.containing(NSPredicate(format: "label CONTAINS ' Floor, '")).firstMatch.tap()
+        let inside = app.buttons.containing(
+            NSPredicate(format: "label BEGINSWITH 'Scan a room into '")).firstMatch
+        XCTAssertTrue(inside.waitForExistence(timeout: 10),
+                      "each floor must offer to scan a room into itself")
     }
 
     func testTheTabBarHasExactlyTheFourTabs() throws {

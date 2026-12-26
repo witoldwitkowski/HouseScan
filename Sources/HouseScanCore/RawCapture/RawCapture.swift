@@ -242,5 +242,12 @@ public struct RawRoomSnapshot: Codable, Sendable, Identifiable {
             .joined(separator: " ")
     }
 
+    /// The floor's height in the capture's own coordinates: the median of the walls' bottom
+    /// edges, which one badly fitted wall cannot drag away.
+    public var floorHeight: Double {
+        let bottoms = walls.map(\.bottomElevation).sorted()
+        return bottoms.isEmpty ? 0 : bottoms[bottoms.count / 2]
+    }
+
     public var allOpeningSurfaces: [RawSurface] { doors + windows + openings }
 }

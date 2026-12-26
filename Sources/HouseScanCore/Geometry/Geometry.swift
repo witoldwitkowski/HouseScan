@@ -188,3 +188,67 @@ public enum Angle {
         return a
     }
 }
+
+extension Polygon2 {
+    /// Whether no two sides cross.
+    public static func isSimple(_ pts: [Point2]) -> Bool {
+        let n = pts.count
+        guard n > 3 else { return n == 3 }
+        for i in 0..<n {
+            for j in (i + 1)..<n where j != i + 1 && (j + 1) % n != i {
+                let p = pts[i], r = pts[(i + 1) % n] - p
+                let q = pts[j], s = pts[(j + 1) % n] - q
+                let d = r.cross(s)
+                guard abs(d) > 1e-12 else { continue }
+                let t = (q - p).cross(s) / d, u = (q - p).cross(r) / d
+                if t > 1e-6, t < 1 - 1e-6, u > 1e-6, u < 1 - 1e-6 { return false }
+            }
+        }
+        return true
+    }
+
+    /// Whether every corner can be seen from the middle.
+    public static func isFan(_ pts: [Point2]) -> Bool {
+        let ring = counterClockwise(pts), middle = centroid(ring)
+        return ring.indices.allSatisfy { i in
+            (ring[i] - middle).cross(ring[(i + 1) % ring.count] - middle) > -1e-9
+        }
+    }
+
+    /// Cuts a polygon into triangles by clipping ears. A fan from the middle, which is what
+    /// this replaces, spills outside any room that is not convex.
+    public static func triangles(_ pts: [Point2]) -> [[Point2]] {
+        var ring = counterClockwise(pts)
+        var out: [[Point2]] = []
+        while ring.count > 3 {
+            let n = ring.count
+            let ear = (0..<n).first { i in
+                let a = ring[(i + n - 1) % n], b = ring[i], c = ring[(i + 1) % n]
+                guard (b - a).cross(c - b) > 1e-12 else { return false }
+                return !ring.contains { p in
+                    guard p != a, p != b, p != c else { return false }
+                    return (b - a).cross(p - a) >= 0 && (c - b).cross(p - b) >= 0
+                        && (a - c).cross(p - c) >= 0
+                }
+            }
+            // A ring that crosses itself can run out of ears; drop a corner rather than loop.
+            let i = ear ?? 0
+            if ear != nil { out.append([ring[(i + n - 1) % n], ring[i], ring[(i + 1) % n]]) }
+            ring.remove(at: i)
+        }
+        if ring.count == 3 { out.append(ring) }
+        return out
+    }
+
+    /// The part of a convex polygon on the side of a line that `normal` points to.
+    public static func clip(_ pts: [Point2], at point: Point2, normal: Point2) -> [Point2] {
+        var out: [Point2] = []
+        for i in pts.indices {
+            let a = pts[i], b = pts[(i + 1) % pts.count]
+            let da = (a - point).dot(normal), db = (b - point).dot(normal)
+            if da >= 0 { out.append(a) }
+            if (da > 0 && db < 0) || (da < 0 && db > 0) { out.append(a + (b - a) * (da / (da - db))) }
+        }
+        return out
+    }
+}

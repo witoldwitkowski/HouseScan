@@ -12,15 +12,28 @@ enum Theme {
     // MARK: Colour
 
     /// Structure the laser has touched. The blue of a cyanotype print.
-    static let measured = Color(red: 0.043, green: 0.431, blue: 0.549)
-    /// Structure known only from the scan.
-    static let scanned = Color(red: 0.42, green: 0.47, blue: 0.53)
+    /// Lighter in the dark, where the printed blue is too dim to read as a button.
+    static let measured = adaptive(
+        light: (0.043, 0.431, 0.549), dark: (0.161, 0.561, 0.702)
+    )
+    /// The same blue on a drawing, which is always on the light sheet below.
+    static let vellumMeasured = Color(red: 0.043, green: 0.431, blue: 0.549)
     /// Needs a reading. Survey-marker orange, and used for nothing else.
-    static let needsWork = Color(red: 0.894, green: 0.341, blue: 0.180)
+    static let needsWork = adaptive(
+        light: (0.851, 0.325, 0.118), dark: (0.894, 0.341, 0.180)
+    )
     /// Inside the accuracy target.
-    static let onTarget = Color(red: 0.290, green: 0.486, blue: 0.349)
+    static let onTarget = adaptive(
+        light: (0.078, 0.525, 0.427), dark: (0.184, 0.639, 0.525)
+    )
     /// Limited by the building itself: as good as it will get.
-    static let building = Color(red: 0.549, green: 0.435, blue: 0.325)
+    ///
+    /// Violet, where it used to be brown. These three sit side by side in every chart, and
+    /// brown and orange are the same colour to a red-green colour-blind reader. This set was
+    /// checked by calculation in both appearances, every pair against every other.
+    static let building = adaptive(
+        light: (0.482, 0.310, 0.690), dark: (0.604, 0.420, 0.816)
+    )
 
     // MARK: Ground
     //
@@ -44,6 +57,8 @@ enum Theme {
     /// vanish into the background. A drawing does not invert at night any more than a
     /// photograph does — in the dark it simply reads as a sheet laid on the table.
     static let vellum = Color(red: 0.969, green: 0.957, blue: 0.925)
+    /// The laser, on a drawing.
+    static let vellumLaser = Color(red: 0.851, green: 0.325, blue: 0.118)
     /// Lettering on a drawing, which is always on the light sheet above.
     static let vellumInk = Color(red: 0.247, green: 0.231, blue: 0.204)
     /// Drafting lead.
@@ -63,25 +78,6 @@ enum Theme {
             let c = trait.userInterfaceStyle == .dark ? dark : light
             return UIColor(red: c.0, green: c.1, blue: c.2, alpha: 1)
         })
-    }
-
-    /// The colour that answers "what is holding this wall back?".
-    static func limitColour(_ limit: WallAccuracy.AccuracyLimit) -> Color {
-        switch limit {
-        case .measurement: needsWork
-        case .construction: building
-        case .both: scanned
-        }
-    }
-
-    /// The colour of one contribution to an error budget.
-    static func sourceColour(_ source: ErrorBudget.Source) -> Color {
-        switch source {
-        case .lidar: scanned
-        case .laser: measured
-        case .construction: building
-        case .fit: Color.secondary
-        }
     }
 
     // MARK: Spacing
@@ -113,24 +109,27 @@ enum Theme {
     //
     // One family. Technical lettering is a sans — ISO 3098 is a sans, and so is every
     // title block ever drawn — so a serif display face would be wrong here, however
-    // handsome. The scale does the work instead: a readout, a title, a row, a note, and
-    // one quiet label. Five sizes, and nothing between them.
+    // handsome. The scale does the work instead.
+    //
+    // Every face is a system text style, so all of it follows the reader's text size. These
+    // were fixed point sizes once: with large text on, half of each screen grew and the
+    // other half stayed put.
 
     enum Face {
         /// The figure a screen is about. An instrument readout.
-        static let readout = Font.system(size: 44, weight: .medium)
+        static let readout = Font.system(.largeTitle, weight: .medium)
         /// A screen's name.
-        static let title = Font.system(size: 27, weight: .semibold)
+        static let title = Font.system(.title, weight: .semibold)
         /// A section's name. Sentence case: a drawing letters its notes, it does not shout.
-        static let section = Font.system(size: 13, weight: .semibold)
+        static let section = Font.system(.subheadline, weight: .semibold)
         /// An entry in the book.
-        static let row = Font.system(size: 16)
+        static let row = Font.system(.callout)
         /// A figure in a column.
-        static let figure = Font.system(size: 16, weight: .medium)
+        static let figure = Font.system(.callout, weight: .medium)
         /// A note under an entry.
-        static let note = Font.system(size: 13)
+        static let note = Font.system(.footnote)
         /// The smallest thing that still has to be read.
-        static let caption = Font.system(size: 11)
+        static let caption = Font.system(.caption)
     }
 }
 
@@ -224,7 +223,7 @@ struct DimensionLabel: View {
 
     private var imperialFont: Font {
         switch style {
-        case .hero: .system(size: 40, weight: .medium)
+        case .hero: .system(.largeTitle, weight: .medium)
         case .standard: .system(.body, weight: .medium)
         case .compact: .system(.subheadline, weight: .regular)
         }

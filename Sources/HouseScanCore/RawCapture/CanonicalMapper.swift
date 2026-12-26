@@ -22,6 +22,10 @@ public struct CanonicalMapper: Sendable {
         placement: RoomPlacement = RoomPlacement(),
         scannedAt: Date = Date()
     ) -> Room {
+        // ARKit's zero is where the phone was when the session began, not the floor. Taking
+        // heights straight from it put every window sill below zero, and so on the floor.
+        let floor = snapshot.floorHeight
+
         // Walls first: everything else refers to them.
         var walls: [Wall] = []
         var wallIDBySource: [UUID: WallID] = [:]
@@ -76,7 +80,7 @@ public struct CanonicalMapper: Sendable {
                     offsetFromWallStart: offset,
                     width: surface.dimensions.x,
                     height: surface.dimensions.y,
-                    sill: max(0, surface.bottomElevation),
+                    sill: max(0, surface.bottomElevation - floor),
                     isOpen: isOpen,
                     userConfirmed: false,
                     captureConfidence: surface.confidence,
@@ -91,7 +95,7 @@ public struct CanonicalMapper: Sendable {
             FurnitureItem(
                 category: object.category,
                 center: transformed(PlanProjection.plan(object.transform.translation), by: placement),
-                elevation: max(0, object.transform.translation.y - object.dimensions.y / 2),
+                elevation: max(0, object.transform.translation.y - object.dimensions.y / 2 - floor),
                 dimensions: object.dimensions,
                 rotation: object.transform.yawAroundVertical + placement.rotation,
                 captureConfidence: object.confidence,
@@ -100,7 +104,7 @@ public struct CanonicalMapper: Sendable {
             )
         }
 
-        return Room(
+        var room = Room(
             name: name,
             category: Self.category(fromSectionLabel: snapshot.sectionLabel),
             walls: walls,
@@ -109,6 +113,9 @@ public struct CanonicalMapper: Sendable {
             scannedAt: scannedAt,
             placement: placement
         )
+        room.captureFloorHeight = floor
+        room.bringUpToDate(from: snapshot)
+        return room
     }
 
     // MARK: - Placement
@@ -135,25 +142,31 @@ public struct CanonicalMapper: Sendable {
         return best.id
     }
 
-    /// Gives each wall a compass label from its outward normal, so instructions can say
+    /// Gives each unnamed wall a name from the way it faces, so instructions can say
     /// "North wall" rather than quoting an identifier.
-    public static func labelWalls(_ walls: [Wall]) -> [Wall] {
+    ///
+    /// The way it faces, not where it sits. It used to go by the direction from the middle of
+    /// the room, which is the same thing in a rectangle and wrong in an L: the inside corner's
+    /// two walls got each other's names.
+    public static func labelWalls(_ walls: [Wall], scanned: [Point2]? = nil) -> [Wall] {
         guard !walls.isEmpty else { return walls }
-        let centroid = walls.reduce(Point2.zero) { $0 + $1.raw.midpoint } / Double(walls.count)
+        let middles = walls.map(\.raw.midpoint)
+        let centroid = middles.reduce(Point2.zero, +) / Double(walls.count)
 
         var counts: [String: Int] = [:]
         var result: [Wall] = []
         // Label in a stable order so repeated imports produce the same names.
         let order = walls.indices.sorted { a, b in
-            let pa = walls[a].raw.midpoint, pb = walls[b].raw.midpoint
+            let pa = middles[a], pb = middles[b]
             let aa = (pa - centroid).angle, ab = (pb - centroid).angle
             return aa < ab
         }
         var labels = [WallID: String]()
         for idx in order {
             let wall = walls[idx]
-            let outward = wall.raw.midpoint - centroid
-            let base = compassName(for: outward)
+            let base = compassName(
+                for: RoomPlacer.outwardNormal(of: wall.raw.segment, among: walls, scanned: scanned)
+            )
             counts[base, default: 0] += 1
             let n = counts[base]!
             labels[wall.id] = n == 1 ? "\(base) wall" : "\(base) wall \(n)"

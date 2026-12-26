@@ -8,20 +8,39 @@ import HouseScanCore
 /// around on screen is byte-for-byte what the Export tab hands to someone else. A separate
 /// on-screen geometry builder would be a second thing to keep in step, and the first time
 /// it drifted the preview would start lying.
+///
+/// The scan's photographs can be laid over it. They are a layer with its own switch, because
+/// they are the least reliable thing in the app and the model underneath is the most.
 struct ModelPreviewView: View {
     @Environment(AppModel.self) private var model
     var level: Level?
+    /// Only this room, when set.
+    var room: RoomID?
+    /// Offers the way on to the room's figures. Not when that is where you came from.
+    var leadsToDetails = false
 
+    @State private var aspect = 0.6
     @State private var scene: SCNScene?
+    @State private var camera: SCNNode?
     @State private var showsFurniture = true
+    @AppStorage("showsSurfacePhotographs") private var showsPhotographs = true
     @State private var failure: String?
+    @State private var photographs: SCNNode?
+    @State private var coverage: [SurfacePhotographs.Coverage] = []
+    @State private var progress: String?
+    @State private var showingCoverage = false
+
+    private var hasPhotographs: Bool {
+        SurfacePhotographs.exist(in: projectToShow.levels)
+    }
 
     var body: some View {
         ZStack {
             if let scene {
                 SceneView(
                     scene: scene,
-                    options: [.allowsCameraControl, .autoenablesDefaultLighting]
+                    pointOfView: camera,
+                    options: [.allowsCameraControl]
                 )
                 .ignoresSafeArea(edges: .bottom)
             } else if let failure {
@@ -34,42 +53,192 @@ struct ModelPreviewView: View {
                 ProgressView("Building the model")
             }
         }
-        .navigationTitle(level?.name ?? "3D model")
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: Theme.Space.snug) {
+                if showsPhotographs, scene != nil { photographStatus }
+                if let room, leadsToDetails {
+                    NavigationLink(value: room) {
+                        Label("Dimensions and readings", systemImage: "ruler")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .controlSize(.large)
+                    .padding(.horizontal, Theme.Space.section)
+                }
+            }
+            .padding(.vertical, Theme.Space.row)
+        }
+        .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Toggle(isOn: $showsPhotographs) {
+                    Label("Photographs on walls", systemImage: "photo.on.rectangle.angled")
+                }
+                .toggleStyle(.button)
                 Toggle(isOn: $showsFurniture) {
                     Label("Furniture", systemImage: "sofa")
                 }
                 .toggleStyle(.button)
             }
         }
-        .task(id: showsFurniture) { await build() }
+        // All of it from the start: the camera is placed to suit this shape.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onGeometryChange(for: Double.self) { $0.size.width / max($0.size.height, 1) } action: {
+            aspect = $0
+        }
+        // Again when a room is added or a reading moves a wall.
+        .task(id: model.solution) { await build() }
+        // Hidden rather than rebuilt, so the view you had turned to is not thrown away.
+        .onChange(of: showsFurniture) { furniture?.isHidden = !showsFurniture }
+        .onChange(of: showsPhotographs) { photographs?.isHidden = !showsPhotographs }
+        .sheet(isPresented: $showingCoverage) { CoverageSheet(coverage: coverage) }
+    }
+
+    private var title: String {
+        if let room, let found = model.display.room(id: room) { return found.name }
+        return level?.name ?? "3D model"
+    }
+
+    /// Says how much of what is on screen is really photographed, and what to do about it.
+    private var photographStatus: some View {
+        Group {
+            if let progress {
+                Label { Text(progress) } icon: { ProgressView() }
+            } else if !hasPhotographs {
+                Text("No photographs to lay on this room. Scan a room with “Photograph the "
+                     + "walls” on in Settings to see them here.")
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Button { showingCoverage = true } label: {
+                    Label("Photographs cover \(average.formatted(.percent.precision(.fractionLength(0))))",
+                          systemImage: "info.circle")
+                }
+            }
+        }
+        .font(Theme.Face.note)
+        .padding(.horizontal, Theme.Space.section)
+        .padding(.vertical, Theme.Space.row)
+        .glassEffect(.regular, in: .rect(cornerRadius: Theme.Radius.card))
+        .padding(.horizontal, Theme.Space.row)
+    }
+
+    private var average: Double {
+        coverage.isEmpty ? 0
+            : coverage.reduce(0) { $0 + $1.fraction } / Double(coverage.count)
+    }
+
+    private var furniture: SCNNode? {
+        scene?.rootNode.childNode(withName: "furniture", recursively: true)
     }
 
     private func build() async {
+        // The rooms are drawn together by the solver, so there is nothing to show before it.
+        guard model.corrected != nil else { await model.solve(); return }
         let project = projectToShow
-        let furniture = showsFurniture
+        let paper = UIColor(Theme.paper)
         do {
-            let url = try await Task.detached(priority: .userInitiated) { () -> URL in
-                let data = USDZExporter().usdz(for: project, includeFurniture: furniture)
-                let url = URL.temporaryDirectory
-                    .appendingPathComponent("preview-\(furniture).usdz")
-                try data.write(to: url, options: .atomic)
-                return url
-            }.value
-            scene = try SCNScene(url: url)
-            scene?.background.contents = UIColor.systemBackground
+            let built = try await Task.detached(priority: .userInitiated) {
+                Loaded(scene: try ModelScene.make(project, paper: paper))
+            }.value.scene
+            guard !Task.isCancelled else { return }
+            let eye = ModelScene.camera(for: project, aspect: aspect)
+            built.rootNode.addChildNode(eye)
+            camera = eye
+            scene = built
+            furniture?.isHidden = !showsFurniture
         } catch {
             failure = error.localizedDescription
+            return
         }
+        await layPhotographs()
     }
 
-    /// One level, or the whole house.
+    /// Made on one thread and handed over whole.
+    private struct Loaded: @unchecked Sendable { let scene: SCNScene }
+
+    private func layPhotographs() async {
+        coverage = []
+        progress = nil
+        guard hasPhotographs else { return }
+        let layer = SCNNode()
+        layer.isHidden = !showsPhotographs
+        photographs = layer
+        scene?.rootNode.addChildNode(layer)
+
+        let folder = model.store.packageURL(for: model.project)
+        let version = model.solution
+        let work = projectToShow.levels.flatMap { level in
+            level.rooms.map { room in
+                // Its place on the whole floor, even when it is shown alone.
+                (level, room, model.display.level(id: level.id)?.rooms
+                    .firstIndex { $0.id == room.id } ?? 0)
+            }
+        }.filter { !($0.1.surfaceFrames ?? []).isEmpty }
+        for (i, (level, room, index)) in work.enumerated() {
+            progress = work.count == 1 ? "Laying photographs on the walls"
+                : "Laying photographs on the walls, room \(i + 1) of \(work.count)"
+            guard let built = await PhotographStore.shared.panels(
+                for: room, at: index, on: level, folder: folder, version: version
+            ), !Task.isCancelled else { return }
+            for panel in built.panels { layer.addChildNode(SurfacePhotographs.node(for: panel)) }
+            coverage += built.coverage
+        }
+        progress = nil
+    }
+
+    /// One room, one level, or the whole house.
     private var projectToShow: Project {
         guard let level else { return model.display }
         var trimmed = model.display
-        trimmed.levels = [level]
+        var shown = level
+        if let room { shown.rooms = shown.rooms.filter { $0.id == room } }
+        trimmed.levels = [shown]
         return trimmed
+    }
+}
+
+/// What the photographs caught and what they missed, surface by surface.
+private struct CoverageSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let coverage: [SurfacePhotographs.Coverage]
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Explanation(
+                        "The pictures are laid on each surface from where the phone was when it "
+                        + "took them. Hatching marks what no photograph showed. Smears "
+                        + "and things in front of a wall painted flat onto it are "
+                        + "normal. None of it affects a dimension."
+                    )
+                    .bookRow()
+                    ForEach(coverage.sorted { $0.fraction < $1.fraction }) { item in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.surface).font(Theme.Face.row)
+                                Text(item.room).font(Theme.Face.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text(item.fraction, format: .percent.precision(.fractionLength(0)))
+                                .font(Theme.Face.figure).dimensionFigures()
+                                .foregroundStyle(item.fraction < 0.5 ? Theme.needsWork : .primary)
+                        }
+                        .bookRow()
+                    }
+                }
+            }
+            .listStyle(.plain)
+            .fieldBook()
+            .navigationTitle("Photograph coverage")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+        }
+        .tint(Theme.measured)
+        .presentationDetents([.medium, .large])
     }
 }

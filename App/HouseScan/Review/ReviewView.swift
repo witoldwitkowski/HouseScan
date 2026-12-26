@@ -1,11 +1,10 @@
 import SwiftUI
 import HouseScanCore
 
-/// The optional second opinion, and what it costs.
+/// Whether the house hangs together.
 ///
-/// Everything else in HouseScan works offline. This screen is the only part that sends
-/// anything anywhere, so it says exactly what it would send, what it would cost, and what it
-/// has already spent — before it is used, not after.
+/// The checks come first, because they are what the tab is for. It used to open on "$0.0000"
+/// and "No API key", which is the least important thing in the app; that is now a footnote.
 struct ReviewView: View {
     @Environment(AppModel.self) private var model
     @State private var hasKey = Keychain.hasAPIKey
@@ -14,50 +13,49 @@ struct ReviewView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    spendSummary
+                    verdict
                         .padding(.horizontal, Theme.Space.section)
-                        .padding(.bottom, Theme.Space.section)
+                        .padding(.vertical, Theme.Space.row)
 
-                    if !hasKey {
-                        EmptyState(
-                            icon: "key",
-                            title: "No API key",
-                            message: "Add an OpenRouter key in Settings to have a model "
-                                + "check your rooms for missed walls and mislabelled "
-                                + "openings. HouseScan works fully without one."
-                        )
+                    SectionHead("Checks").padding(.horizontal, Theme.Space.section)
+                    ForEach(Array(localChecks.enumerated()), id: \.element.title) { i, check in
+                        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.row) {
+                            Image(systemName: check.passed ? "checkmark.circle.fill"
+                                                           : "exclamationmark.circle.fill")
+                                .foregroundStyle(check.passed ? Theme.onTarget : Theme.needsWork)
+                                .accessibilityLabel(check.passed ? "Passed" : "Needs a look")
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(check.title).font(Theme.Face.row)
+                                Explanation(check.detail)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .accessibilityElement(children: .combine)
                         .padding(.horizontal, Theme.Space.section)
+                        .padding(.vertical, Theme.Space.row)
+                        if i < localChecks.count - 1 { rule() }
                     }
 
+                    SectionHead("Automatic room names").padding(.horizontal, Theme.Space.section)
+                    VStack(alignment: .leading, spacing: Theme.Space.snug) {
+                        Explanation(
+                            hasKey
+                            ? "Set up. Turn it on or off in Settings, under Photographs."
+                            : "Optional. With an OpenRouter key in Settings, HouseScan can "
+                              + "suggest a name for each room from its photographs."
+                        )
+                        if model.ledger.totalUSD > 0 { spendSummary }
+                    }
+                    .padding(.horizontal, Theme.Space.section)
+                    .padding(.vertical, Theme.Space.row)
+
                     if !model.ledger.entries.isEmpty {
-                        SectionHead("What has been spent")
-                            .padding(.horizontal, Theme.Space.section)
                         ForEach(model.ledger.entries.reversed()) { entry in
                             LedgerRow(entry: entry)
                                 .padding(.horizontal, Theme.Space.section)
                                 .padding(.vertical, Theme.Space.row)
                             rule()
                         }
-                    }
-
-                    SectionHead("Checks that run on this device")
-                        .padding(.horizontal, Theme.Space.section)
-                    ForEach(Array(localChecks.enumerated()), id: \.element.title) { i, check in
-                        VStack(alignment: .leading, spacing: Theme.Space.tight) {
-                            HStack(spacing: Theme.Space.snug) {
-                                Image(systemName: check.passed
-                                      ? "checkmark.circle.fill"
-                                      : "exclamationmark.circle.fill")
-                                    .foregroundStyle(check.passed ? Theme.onTarget
-                                                                  : Theme.needsWork)
-                                Text(check.title).font(Theme.Face.row)
-                                Spacer(minLength: 0)
-                            }
-                            Explanation(check.detail)
-                        }
-                        .padding(.horizontal, Theme.Space.section)
-                        .padding(.vertical, Theme.Space.row)
-                        if i < localChecks.count - 1 { rule() }
                     }
                 }
                 .padding(.bottom, Theme.Space.chapter)
@@ -76,11 +74,23 @@ struct ReviewView: View {
             .padding(.horizontal, Theme.Space.section)
     }
 
+    private var verdict: some View {
+        let failing = localChecks.filter { !$0.passed }.count
+        return VStack(alignment: .leading, spacing: Theme.Space.snug) {
+            Text(model.display.allRooms.isEmpty ? "Nothing to check yet"
+                 : failing == 0 ? "Everything fits together"
+                 : "\(failing) thing\(failing == 1 ? "" : "s") to look at")
+                .font(Theme.Face.title)
+                .accessibilityAddTraits(.isHeader)
+            Explanation("HouseScan checks your house as you add to it, on this device.")
+        }
+    }
+
     private var spendSummary: some View {
         VStack(alignment: .leading, spacing: Theme.Space.snug) {
             HStack(alignment: .lastTextBaseline, spacing: Theme.Space.snug) {
                 Text(String(format: "$%.4f", model.ledger.totalUSD))
-                    .font(.system(size: 34, weight: .medium))
+                    .font(.title2.weight(.medium))
                     .dimensionFigures()
                 Text("spent so far").font(.subheadline).foregroundStyle(.secondary)
             }
@@ -105,23 +115,25 @@ struct ReviewView: View {
         let unconverged = model.reports.filter { !$0.converged }
         return [
             (
-                "Every level’s adjustment settled",
+                "Rooms and readings fit together",
                 unconverged.isEmpty
-                    ? "All \(model.reports.count) levels converged."
-                    : "\(unconverged.count) did not. Their dimensions are provisional.",
+                    ? "Every level makes one consistent plan."
+                    : "\(unconverged.count) level\(unconverged.count == 1 ? " does" : "s do") not "
+                      + "yet. Treat the dimensions there as a guide.",
                 unconverged.isEmpty
             ),
             (
                 "Readings agree with each other",
                 model.conflicts.isEmpty
                     ? "No reading contradicts another or the scan."
-                    : "\(model.conflicts.count) need a second look — see Accuracy.",
+                    : "\(model.conflicts.count) need\(model.conflicts.count == 1 ? "s" : "") a "
+                      + "second look. See Accuracy.",
                 model.conflicts.isEmpty
             ),
             (
                 "Stairs match the floors they join",
                 stairWarnings.isEmpty
-                    ? "Riser counts are consistent with the gap between levels."
+                    ? "The number of steps suits the height between levels."
                     : stairWarnings.joined(separator: " "),
                 stairWarnings.isEmpty
             ),

@@ -85,7 +85,7 @@ enum RoomPlanAdapter {
     }
 
     /// simd and `Mat4` are both column-major, so this is a straight widening copy.
-    private static func matrix(_ m: simd_float4x4) -> Mat4 {
+    static func matrix(_ m: simd_float4x4) -> Mat4 {
         Mat4([
             Double(m.columns.0.x), Double(m.columns.0.y),
             Double(m.columns.0.z), Double(m.columns.0.w),

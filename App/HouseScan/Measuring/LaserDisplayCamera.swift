@@ -13,8 +13,33 @@ struct LaserDisplayCamera: View {
 
     @State private var camera = CameraController()
     @State private var liveReading: LaserReading?
+    @State private var refused = false
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
+        if refused {
+            // A black rectangle is all this used to show.
+            VStack(spacing: Theme.Space.row) {
+                EmptyState(
+                    icon: "camera.fill", title: "HouseScan cannot use the camera",
+                    message: "Turn on Camera for HouseScan in Settings, or type the reading in.",
+                    actionTitle: "Open Settings",
+                    action: {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            openURL(url)
+                        }
+                    }
+                )
+                Button("Type the reading instead") { onCapture(nil, nil) }.buttonStyle(.glass)
+                Spacer()
+            }
+            .padding(Theme.Space.section)
+        } else {
+            viewfinder
+        }
+    }
+
+    private var viewfinder: some View {
         ZStack(alignment: .bottom) {
             CameraPreview(controller: camera)
                 .ignoresSafeArea(edges: .bottom)
@@ -36,7 +61,11 @@ struct LaserDisplayCamera: View {
                 Button {
                     onCapture(camera.lastFrame, liveReading)
                 } label: {
-                    Label("Use this reading", systemImage: "checkmark")
+                    // Pressable with nothing read, because a glare-struck display may never
+                    // be: the photograph is still kept, and the number is typed in.
+                    Label(liveReading == nil ? "Photograph it and type the number"
+                                             : "Use this reading",
+                          systemImage: liveReading == nil ? "camera" : "checkmark")
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, Theme.Space.tight)
                 }
@@ -46,7 +75,7 @@ struct LaserDisplayCamera: View {
             .padding(.bottom, Theme.Space.chapter)
         }
         .task {
-            await camera.start { reading in liveReading = reading }
+            refused = !(await camera.start { reading in liveReading = reading })
         }
         .onDisappear { camera.stop() }
     }
@@ -70,10 +99,11 @@ final class CameraController {
     /// its own queue — hands the image back here rather than calling out directly.
     var onReading: ((LaserReading?) -> Void)?
 
-    func start(onReading: @escaping (LaserReading?) -> Void) async {
+    /// Returns false when the camera has been refused.
+    func start(onReading: @escaping (LaserReading?) -> Void) async -> Bool {
         self.onReading = onReading
-        guard await AVCaptureDevice.requestAccess(for: .video) else { return }
-        guard !session.isRunning else { return }
+        guard await AVCaptureDevice.requestAccess(for: .video) else { return false }
+        guard !session.isRunning else { return true }
 
         session.beginConfiguration()
         session.sessionPreset = .hd1920x1080
@@ -97,6 +127,7 @@ final class CameraController {
 
         let session = self.session
         await Task.detached { session.startRunning() }.value
+        return true
     }
 
     func stop() {

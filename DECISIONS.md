@@ -810,3 +810,220 @@ a survey.
 
 A control that lives below an unbounded list is reachable only while the list is short. The
 same applies to anyone with a season's work saved.
+
+## D49 — A second visit is found again, or set apart; never overlaid
+
+**What.** Each visit to the scanner has a frame identity, stored on every room taken in it,
+and an `ARWorldMap` saved in the package (`maps/`). Opening the scanner on a level with
+earlier rooms first tries to relocalise in the last map. If that works, the new rooms join
+the old frame. If it does not, or the person skips it, the visit gets a new frame, its rooms
+are set down to one side, and the house screen asks for them to be lined up: by dragging and
+turning, or by naming the doorway two rooms share. Rooms of one visit move together.
+
+**Why.** Every visit had its own origin, and the app put them all in one frame. A room
+scanned on Tuesday landed on top of Monday's, and the solver then snapped their corners
+together and bent both. Relocalisation can fail for ordinary reasons (furniture moved, it is
+dark), so it is never the only way forward, and a guess is never shown as a fact.
+
+## D50 — A captured room is on disk before it has a name
+
+**What.** The moment RoomPlan returns a room it is written to `draft/` in the package, and
+removed only when the room is saved or explicitly discarded. The house screen offers it back.
+
+**Why.** Naming a room is the least important step, and closing the app during it lost five
+minutes of walking.
+
+## D51 — Photographs on the walls are a picture, not a measurement
+
+**What.** During a scan up to 20 sharp, spread-out frames are kept with the camera's position.
+The 3D view projects them onto the walls and floor. A toggle there hides them; a setting
+stops them being taken. Parts no photograph saw are hatched, and a coverage list says how
+much of each surface was seen.
+
+**Why.** It will fail in places: mirrors, furniture in front of walls, drift. Hatching says
+"not seen" where a stretched or invented texture would pass for the wall. Nothing derived
+from the pictures reaches a dimension. They are not in the exported USDZ.
+
+## D52 — Every scanned room is given readings to take
+
+**What.** `MeasurementPlanner` writes a room's laser tasks when it is kept. Any wall can also
+be measured from its own page, and any reading can be retaken or removed.
+
+**Why.** Only the fixture ever had tasks. A real house offered no way to enter a laser
+reading at all, which is the purpose of the app. Every test used the fixture.
+
+## D53 — The 3D view states its own camera, light and materials
+
+**What.** `ModelPreviewView` places a camera looking down into the rooms and colours
+structure, floors and furniture for the screen. A UI test counts the colours actually drawn.
+
+**Why.** SceneKit's default stood at floor level facing a wall, white on white. The test that
+covered it asserted only that no error was shown, and passed on a blank page.
+
+## D54 — The icon is drawn by a script
+
+**What.** `swift Design/make-icon.swift` writes the light, dark and tinted icons and the
+launch mark. The PNGs are committed; the script is the source.
+
+**Why.** The colours are the app's own and should be changeable in one place.
+
+## D55 — The app introduces itself, once, in place of its screens
+
+**What.** A four-page tour on the first launch, scanning tips before the first scan, and a
+checklist on a new house that ticks itself off from what the house contains. Help lives in
+Settings, and the question marks open the article they are about.
+
+**Why.** The first thing a new person saw was a question about which end their laser meter
+measures from. That is now asked by the first reading. The tour replaces the tabs rather than
+covering them, so it cannot compete with the sheets the screens raise for themselves. Its
+"with a laser reading" figures come from the app's own error model.
+
+## D56 — One set of status colours, one scale
+
+**What.** Green, orange and violet for on target, worth measuring, and as good as it gets,
+always with a symbol or a name. Every tolerance bar in the house is drawn to one scale.
+
+**Why.** Brown and orange are the same colour to a red-green colour-blind reader; the new set
+was checked by calculation in both appearances. Each bar used to choose its own scale, so two
+walls could look alike and be inches apart.
+
+## D57 — A wall is shown, not only named
+
+**What.** Wherever the app names a wall it draws the room with that wall marked. On screen
+the plan letters room names at a readable size and shows dimensions only once zoomed in.
+
+**Why.** "South wall" is a place on the drawing, not a compass bearing, and nobody standing in
+the room can tell which it is. The paper plan's lettering was two points high on a phone.
+
+## D58 — Walls are named by the way they face
+
+**What.** `labelWalls` uses the outward normal. Names are worked out afresh when a house is
+opened and when a room is turned, and carried into the readings that mention them.
+
+**Why.** They went by position from the middle of the room, which swaps the names of the two
+walls at an L-shaped room's inside corner. Turning a room to join it left its names behind.
+
+## D59 — A room is joined to the last by measurement, never by assumption
+
+**What.** RoomPlan can move the AR session's origin when a second capture starts. Every
+finished room leaves an anchor behind and a list of the features its map saw. When the next is
+finished the app works out where the origin went from features seen in both, or failing that
+from the anchor, and undoes it (`FrameContinuity`). If neither vouches for it the room gets a
+frame of its own and the house screen asks where it goes. Each saved map records its own
+relation to the frame, and has its own file.
+
+**Why.** The first real two-room scan came out 5.5 m wrong and marked as lined up. The saved
+map gave the cause away: it held both rooms and a displaced reference origin, so tracking had
+never been lost. What makes RoomPlan do it is not known, so nothing depends on it.
+
+## D60 — Rooms are matched by their doorways, and shown
+
+**What.** `RoomPlacer.matches` ranks every pairing of doorways by size, by whether the rooms
+would share floor, and by what the other openings say. Line up opens on the best one, with
+"Try the next doorway". A room whose floor is over 12 cm from its neighbours', or that lies on
+top of them, is offered the same check (`Level.doubtfulRooms`).
+
+**Why.** On the real scan the right doorway ranked first, but not by a margin worth trusting
+without a look. Agreeing with a drawing is easier than making one.
+
+## D61 — Photographs are chosen by smear, and pinned
+
+**What.** A picture is judged by how many pixels it moves during its exposure: under 2 is
+sharp, over 5 is refused, and a sharp look replaces a soft one of the same thing. The app
+asks for a pause only after a view has gone 1.5 s without a sharp picture, and then rests. The
+limit is 72, with novelty deciding how many a room needs. Each picture is pinned with an
+`ARAnchor`, and its position read back when the room is finished.
+
+**Why.** The old limit allowed 12 pixels of smear. Twenty pictures covered 28% of a large
+scan and 65% of a single room. A position written down at the time keeps whatever drift ARKit
+corrects afterwards; outlines in that scan missed the real corners by 5 to 25 cm.
+
+## D62 — Nothing floats over RoomPlan's view
+
+**What.** The advice and the Finish button sit in a solid bar below the camera, not in glass
+over it. Past 35 m of walking the bar suggests finishing. (It also
+did at 14 walls, until a bedroom with 23 was called too large after 11 metres.)
+
+**Why.** They covered RoomPlan's live model. Drift grows with the distance walked, and the
+single room scanned after the large one lined up closely.
+
+## D63 — A sloping ceiling is read from the walls under it
+
+**What.** RoomPlan has no ceilings, but a wall under a slope comes back with a corner cut off
+and the low wall comes back short. `CeilingReader` puts the two together as
+`CeilingSurface.sloped`: a flat height with sloping strips, which stop at a dormer's sides.
+At least one cut corner is needed, because a short wall alone may be a half wall. The slopes
+are always in the model and the exports. Rooms already kept are read again from their raw
+capture when the house is opened.
+
+**Why.** The app kept each wall's outline and never used it, so a room under a roof got a flat
+lid at the average wall height.
+
+## D64 — A room's outline falls back on the scanner's
+
+**What.** When joining nearest wall ends makes a loop that crosses itself, the floor polygon
+RoomPlan drew is used. Inside corners are ordered along the outline, not by angle.
+
+**Why.** In a room with 23 walls the loop crossed itself: the floor area came out 39 m² and is
+48, the floor was in pieces, and walls were named for the wrong directions.
+
+## D65 — Photographs are matched in brightness, then mixed in two parts
+
+**What.** Every photograph gets a gain per channel so that they agree where they overlap. Then
+the broad colour of a spot is mixed from up to five of them and the fine detail taken from the
+best one. Glass keeps its photograph as taken. Ceilings and slopes are photographed too.
+Whatever furniture hides is left clear and not counted against the scan.
+
+**Why.** The camera resets its exposure constantly, and a window makes it drop a long way.
+Mixing whole pictures shows everything twice, because positions are centimetres out.
+
+## D66 — A round of photographs after the room is finished
+
+**What.** The captured-room sheet says how much was photographed and offers "Photograph the
+gaps": the camera, with an orange square on every half metre that has no picture, each going
+as it is taken. The most kept in a scan is 96, plus 48 in the round, and a new one is taken
+for a smaller change of view.
+
+**Why.** A gap can only be filled while standing there, and "walk slowly" does not say where.
+ARKit offers apps the main camera only, so a wider view is not available to make up for it.
+
+## D67 — RoomPlan draws the face of a wall, not its middle
+
+**What.** A capture whose walls have no thickness is taken as a drawing of the visible faces.
+`Room.centreWalls()` moves each wall outwards by half its thickness and carries it on to the
+corner it formed; openings keep their place in the world. `Room.wallsCentred` records that it
+has been done, and rooms kept earlier are done from their raw capture when the house is opened.
+
+**Why.** The model stores middles (D7), and faces were being filed as middles. Every inside
+dimension came out a wall's thickness short, about 4½ inches, and two rooms' copies of one wall
+had no line they could agree on. Seen by drawing both lines over a scan's own photographs: the
+reported one runs along the baseboard. A floor's area is now the area between inside faces.
+
+**Limit.** The thickness is assumed until measured. Inside dimensions do not depend on it, but a
+thickness entered later moves the inside faces until a length is read as well.
+
+## D68 — Rooms are drawn together by the walls they share
+
+**What.** `Project.aligned()` moves each room bodily onto the ones before it, using shared walls
+for the turn and for the slide across them, and shared doorways for the slide along them. The
+slide is the one most of the shared length agrees on, not an average. Then shared walls are
+linked, so the solver holds them to one line along their whole length and not only at corners.
+
+**Why.** Tracking drifts between rooms: a couple of degrees and up to a foot. Merging corners
+within 30 cm, all that was done before, left a long wall and the short ones beside it as a wedge.
+
+**Bounds.** 5 degrees and half a metre. An overlap of 40 cm is believed, a gap only of 20: rooms
+cannot be inside one another, but there may be a chimney between them. Rooms that are waiting to
+be lined up are not touched. It is worked out for each solve and never stored.
+
+**Also.** An opening only one room recorded is cut through both copies of the wall. A stub that
+lies on a longer wall is left out of the outline.
+
+## D69 — The house opens on its floors, in 3D
+
+**What.** One picture per floor, the top of the house first. A floor opens in 3D with its rooms
+listed beneath; a room opens in 3D with a button to its figures. What is left to measure is one
+folded row. The pictures are rendered from the exporter's output, like the 3D view itself.
+
+**Why.** The model is what people scan for and it was three taps down, under a list of rooms and
+walls. Photographs are laid by one actor, a room at a time, and not while the scanner is open.

@@ -192,7 +192,7 @@ struct IrregularRoomTests {
         let box = Polygon2.boundingBox(outline)
         let boxArea = (box.max.x - box.min.x) * (box.max.y - box.min.y)
         #expect(room.floorAreaSquareMetres < boxArea * 0.95)
-        #expect(abs(room.floorAreaSquareMetres - (5.5 * 6.0 - 3.0 * 2.5)) < 0.5)
+        #expect(abs(Polygon2.area(outline) - (5.5 * 6.0 - 3.0 * 2.5)) < 0.5)
     }
 
     @Test("A 45-degree chamfer survives the correction")

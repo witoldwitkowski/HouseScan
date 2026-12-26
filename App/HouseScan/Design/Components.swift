@@ -1,151 +1,192 @@
 import SwiftUI
 import HouseScanCore
 
-// MARK: - Error budget bar
+// MARK: - How sure
 
-/// Where a dimension's doubt comes from, drawn as one bar.
-///
-/// The app's one bold element, and the thing no tape measure or scanning app will tell you.
-/// Each segment's **width is proportional to its share of the variance**, not of the
-/// standard deviation, because that is how independent errors actually combine: a source
-/// contributing twice the sigma contributes four times the doubt, and a bar drawn on sigma
-/// would badly understate the dominant one.
-///
-/// The tick marks the accuracy target, so whether the bar clears it is a glance, not a
-/// calculation.
-struct ErrorBudgetBar: View {
-    let budget: ErrorBudget
-    var target: Double = Length.fromInches(1)
-    var height: CGFloat = 10
-    var showsTarget: Bool = true
+/// What to do about a wall. The one question every list and chart of walls answers.
+enum WallState: CaseIterable {
+    case good, needsReading, houseLimit
 
-    private var segments: [(source: ErrorBudget.Source, variance: Double)] {
-        [
-            (.lidar, budget.lidar * budget.lidar),
-            (.laser, budget.laser * budget.laser),
-            (.construction, budget.construction * budget.construction),
-            (.fit, budget.fit * budget.fit),
-        ].filter { $0.variance > 0 }
+    init(_ accuracy: WallAccuracy, target: Double) {
+        if accuracy.confidenceInterval95 <= target { self = .good }
+        else if accuracy.limitedBy == .construction { self = .houseLimit }
+        else { self = .needsReading }
     }
 
-    private var totalVariance: Double {
-        max(segments.reduce(0) { $0 + $1.variance }, 1e-12)
-    }
-
-    /// The bar is scaled so the target sits at a fixed fraction of the width. A wall inside
-    /// target fills less than that; a wall outside overflows past the tick. The scale is
-    /// shared across every bar on screen, so two walls can be compared by eye.
-    private var fullScale: Double { max(target * 1.6, budget.confidenceInterval95 * 1.05) }
-
-    var body: some View {
-        GeometryReader { geo in
-            let width = geo.size.width
-            let used = width * min(budget.confidenceInterval95 / fullScale, 1)
-
-            ZStack(alignment: .leading) {
-                RoundedRectangle(cornerRadius: Theme.Radius.bar)
-                    .fill(Color.primary.opacity(0.07))
-
-                HStack(spacing: 1) {
-                    ForEach(segments, id: \.source) { segment in
-                        Theme.sourceColour(segment.source)
-                            .frame(width: max(used * (segment.variance / totalVariance) - 1, 0))
-                    }
-                }
-                .frame(width: used, alignment: .leading)
-                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.bar))
-
-                if showsTarget, fullScale > 0 {
-                    Rectangle()
-                        .fill(Color.primary.opacity(0.45))
-                        .frame(width: 1.5, height: height + 6)
-                        .offset(x: width * min(target / fullScale, 1))
-                }
-            }
+    var colour: Color {
+        switch self {
+        case .good: Theme.onTarget
+        case .needsReading: Theme.needsWork
+        case .houseLimit: Theme.building
         }
-        .frame(height: height)
-        .accessibilityElement()
-        .accessibilityLabel(accessibilityDescription)
     }
 
-    private var accessibilityDescription: String {
-        let f = DimensionFormatter.standard
-        let within = budget.confidenceInterval95 <= target
-        return "Known to plus or minus \(f.tolerance(budget.confidenceInterval95)), "
-            + (within ? "inside" : "outside")
-            + " the target. Mostly limited by \(budget.dominant.displayName)."
+    /// For a drawing, whose sheet stays light in the dark.
+    var drawingColour: Color {
+        switch self {
+        case .good: Color(red: 0.078, green: 0.525, blue: 0.427)
+        case .needsReading: Theme.vellumLaser
+        case .houseLimit: Color(red: 0.482, green: 0.310, blue: 0.690)
+        }
+    }
+
+    /// Never colour alone: the symbol says the same thing.
+    var symbol: String {
+        switch self {
+        case .good: "checkmark.circle.fill"
+        case .needsReading: "ruler.fill"
+        case .houseLimit: "house.circle.fill"
+        }
+    }
+
+    var name: String {
+        switch self {
+        case .good: "On target"
+        case .needsReading: "Worth measuring"
+        case .houseLimit: "As good as it gets"
+        }
     }
 }
 
-/// The key to the bar above. Shown once per screen, never beside every bar.
-struct ErrorBudgetKey: View {
-    var sources: [ErrorBudget.Source] = ErrorBudget.Source.allCases.filter { $0 != .fit }
+/// How far out one length could be, against the target.
+///
+/// `scale` is the length the full width stands for, and the caller passes the same one to
+/// every bar on screen. Each bar used to pick its own, so a wall known to three inches could
+/// draw the same as one known to one, and the target mark sat somewhere different on each.
+struct ToleranceMeter: View {
+    let tolerance: Double
+    let target: Double
+    let scale: Double
+    let colour: Color
+    var height: CGFloat = 8
 
     var body: some View {
-        HStack(spacing: Theme.Space.row) {
-            ForEach(sources, id: \.self) { source in
-                HStack(spacing: Theme.Space.tight + 1) {
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(Theme.sourceColour(source))
-                        .frame(width: 10, height: 10)
-                    Text(source.displayName)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+        GeometryReader { geo in
+            let unit = geo.size.width / max(scale, 1e-6)
+            ZStack(alignment: .leading) {
+                Capsule().fill(colour.opacity(0.18))
+                Capsule().fill(colour)
+                    .frame(width: max(min(tolerance * unit, geo.size.width), height))
+                Rectangle()
+                    .fill(Theme.ink.opacity(0.7))
+                    .frame(width: 1.5, height: height + 8)
+                    .offset(x: target * unit - 0.75)
+            }
+        }
+        .frame(height: height)
+        .padding(.vertical, 4)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Every wall in the house, split by what to do about it.
+struct WallStateBar: View {
+    let counts: [(state: WallState, count: Int)]
+
+    private var total: Int { max(counts.reduce(0) { $0 + $1.count }, 1) }
+    private var shown: [(state: WallState, count: Int)] { counts.filter { $0.count > 0 } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.row) {
+            GeometryReader { geo in
+                let gaps = CGFloat(max(shown.count - 1, 0)) * 2
+                HStack(spacing: 2) {
+                    ForEach(shown, id: \.state) { item in
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(item.state.colour)
+                            .frame(width: (geo.size.width - gaps)
+                                   * CGFloat(item.count) / CGFloat(total))
+                    }
+                }
+            }
+            .frame(height: 20)
+
+            VStack(alignment: .leading, spacing: Theme.Space.snug) {
+                ForEach(counts, id: \.state) { item in
+                    HStack(spacing: Theme.Space.snug) {
+                        Image(systemName: item.state.symbol)
+                            .foregroundStyle(item.state.colour)
+                            .frame(minWidth: 28)
+                        Text(item.state.name)
+                        Spacer(minLength: Theme.Space.snug)
+                        Text("\(item.count)").dimensionFigures().fontWeight(.medium)
+                    }
+                    .font(Theme.Face.row)
                 }
             }
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(counts.map { "\($0.count) walls: \($0.state.name)" }
+            .joined(separator: ", "))
     }
 }
 
 // MARK: - Wall row
 
-/// One wall in a schedule.
-///
-/// The hairline down the left is coloured by what limits the wall. It is the fastest way to
-/// read a long list: orange means go and measure it, brown means the house is the limit and
-/// measuring is wasted effort.
+/// One wall in a schedule: how long, how sure, and whether to do anything.
 struct WallRow: View {
     let accuracy: WallAccuracy
-    var target: Double = Length.fromInches(1)
+    let target: Double
+    let scale: Double
     var showsRoom: Bool = false
 
-    private var meetsTarget: Bool { accuracy.confidenceInterval95 <= target }
+    private var state: WallState { WallState(accuracy, target: target) }
 
     var body: some View {
-        HStack(spacing: Theme.Space.row) {
-            Rectangle()
-                .fill(Theme.limitColour(accuracy.limitedBy))
-                .frame(width: 3)
-                .clipShape(Capsule())
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Space.row) {
+            Image(systemName: state.symbol)
+                .foregroundStyle(state.colour)
+                .frame(minWidth: 28)
+                .accessibilityLabel(state.name)
 
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(showsRoom ? "\(accuracy.roomName) · \(accuracy.wallLabel)"
-                                   : accuracy.wallLabel)
-                        .font(Theme.Face.row)
-                    Spacer(minLength: Theme.Space.snug)
-                    Text(DimensionFormatter.standard.feetInches(accuracy.length))
-                        .font(Theme.Face.figure)
-                        .dimensionFigures()
+            VStack(alignment: .leading, spacing: 2) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline) {
+                        name.lineLimit(1)
+                        Spacer(minLength: Theme.Space.snug)
+                        length
+                    }
+                    VStack(alignment: .leading) { name; length }
                 }
-                HStack(alignment: .center, spacing: Theme.Space.snug) {
-                    ErrorBudgetBar(budget: accuracy.budget, target: target, height: 7)
-                        .frame(maxWidth: 120)
-                    ToleranceLabel(
-                        metres: accuracy.confidenceInterval95,
-                        meetsTarget: meetsTarget, compact: true,
-                        limit: accuracy.limitedBy
-                    )
-                    Spacer(minLength: 0)
-                    Text(DimensionFormatter.standard.centimetres(accuracy.length))
-                        .font(.caption2)
-                        .dimensionFigures()
-                        .foregroundStyle(.secondary)
+                HStack(spacing: Theme.Space.row) {
+                    ToleranceMeter(tolerance: accuracy.confidenceInterval95, target: target,
+                                   scale: scale, colour: state.colour)
+                    // Set in the width of the widest figure, so that every bar in the list has
+                    // the same length to be a share of.
+                    ZStack(alignment: .trailing) {
+                        Text("±8 ⅞″").hidden()
+                        Text("±" + DimensionFormatter.standard
+                            .tolerance(accuracy.confidenceInterval95, includeMetric: false))
+                    }
+                    .font(.system(.footnote, weight: .medium))
+                    .dimensionFigures()
+                    .fixedSize()
                 }
             }
         }
-        .padding(.vertical, Theme.Space.tight)
         .accessibilityElement(children: .combine)
+    }
+
+    private var name: some View {
+        // A view of its own, so a wall can be found by its name alone.
+        Text(showsRoom ? "\(accuracy.roomName) · \(accuracy.wallLabel)" : accuracy.wallLabel)
+            .font(Theme.Face.row)
+    }
+
+    private var length: some View {
+        Text(DimensionFormatter.standard.feetInches(accuracy.length))
+            .font(Theme.Face.figure)
+            .dimensionFigures()
+    }
+}
+
+/// What the mark on every bar means. Shown once, under the first list.
+struct ToleranceKey: View {
+    let target: Double
+
+    var body: some View {
+        Explanation("Shorter bars are better. The line marks your target, "
+                    + DimensionFormatter.standard.tolerance(target) + ".")
     }
 }
 
@@ -228,7 +269,7 @@ struct EmptyState: View {
     var body: some View {
         VStack(spacing: Theme.Space.row) {
             Image(systemName: icon)
-                .font(.system(size: 38, weight: .light))
+                .font(.system(.largeTitle, weight: .light))
                 .foregroundStyle(.tertiary)
             Text(title)
                 .font(.headline)

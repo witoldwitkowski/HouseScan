@@ -51,6 +51,7 @@ final class Launcher {
         // launch argument that deletes a survey.
         #if DEBUG
         if options.fresh {
+            Seen.forgetEverything()
             for package in store.existingPackages() { try? store.delete(package) }
         }
         #endif
@@ -58,17 +59,13 @@ final class Launcher {
         var project: Project
         if options.emptyProject {
             project = Project(name: "My House", levels: [])
-        } else if !options.fresh, let newest = store.existingPackages().first,
-                  let loaded = try? store.load(from: newest) {
+        } else if !options.fresh, let loaded = store.existingPackages().lazy
+            .compactMap({ try? store.load(from: $0) }).first {
+            // The newest that opens, not simply the newest: one damaged survey must not hide
+            // the others behind the sample. The Houses screen lists the one that would not.
             project = loaded
         } else {
-            project = FixtureMeasurements.addMeasurements(
-                to: FixtureBuilder.project(.captured),
-                truth: FixtureBuilder.project(.truth)
-            )
-            project.name = "Sample House"
-            // Marked, so the interface can say so and so it is never written to disk.
-            project.isSample = true
+            project = AppModel.sampleHouse()
         }
 
         if options.confirmReferenceEdge { project.referenceEdgeConfirmed = true }
@@ -96,9 +93,11 @@ final class Launcher {
 struct LaunchPlaceholder: View {
     var body: some View {
         VStack(spacing: Theme.Space.row) {
-            Image(systemName: "ruler")
-                .font(.system(size: 44, weight: .light))
-                .foregroundStyle(Theme.measured)
+            Image("Mark")
+                .resizable()
+                .frame(width: 96, height: 96)
+                .clipShape(.rect(cornerRadius: 22, style: .continuous))
+                .accessibilityHidden(true)
             Text(AppInfo.name).font(.title2.weight(.semibold))
             ProgressView().padding(.top, Theme.Space.snug)
         }

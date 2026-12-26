@@ -16,6 +16,7 @@ struct HousesView: View {
     @State private var renaming = false
     @State private var renamedName = ""
     @State private var pendingDelete: HouseSummary?
+    @State private var failure: String?
 
     var body: some View {
         NavigationStack {
@@ -26,7 +27,7 @@ struct HousesView: View {
                             .buttonStyle(.plain)
                             .bookRow()
                             .swipeActions(edge: .trailing) {
-                                if !house.isOpen, house.url != nil {
+                                if house.url != nil {
                                     Button("Delete", role: .destructive) {
                                         pendingDelete = house
                                     }
@@ -111,6 +112,14 @@ struct HousesView: View {
                 // the one action in the app that destroys something no rescan can recover.
                 Text("Its rooms, readings and raw scans are deleted. This cannot be undone.")
             }
+            .background {
+                // Its own view, so it does not compete with the presentations above.
+                Color.clear.alert("That did not work", isPresented: .init(
+                    get: { failure != nil }, set: { if !$0 { failure = nil } }
+                )) {
+                    Button("OK") {}
+                } message: { Text(failure ?? "") }
+            }
         }
         .tint(Theme.measured)
     }
@@ -124,7 +133,15 @@ struct HousesView: View {
         let open = model.project
         let found = await Task.detached(priority: .userInitiated) { () -> [HouseSummary] in
             store.existingPackages().compactMap { url in
-                guard let project = try? store.load(from: url) else { return nil }
+                guard let project = try? store.load(from: url) else {
+                    // Listed, not skipped: a survey missing without a word looks deleted.
+                    return HouseSummary(
+                        id: url.path, url: url,
+                        name: url.deletingPathExtension().lastPathComponent,
+                        levels: 0, rooms: 0, modified: .distantPast,
+                        isOpen: false, isSample: false, isDamaged: true
+                    )
+                }
                 return HouseSummary(
                     id: url.path,
                     url: url,
@@ -154,7 +171,11 @@ struct HousesView: View {
 
     private func open(_ house: HouseSummary) {
         guard !house.isOpen, let url = house.url else { dismiss(); return }
-        guard let project = try? model.store.load(from: url) else { return }
+        guard let project = try? model.store.load(from: url) else {
+            failure = "\(house.name) cannot be read. Its folder is still in Files, under "
+                + "HouseScan, with its scans and photographs inside. Nothing has been deleted."
+            return
+        }
         Task {
             await model.open(project)
             dismiss()
@@ -171,8 +192,14 @@ struct HousesView: View {
     private func confirmDelete() {
         guard let house = pendingDelete else { return }
         pendingDelete = nil
-        if let url = house.url { _ = model.delete(url) }
-        Task { await reload() }
+        Task {
+            do {
+                if let url = house.url { try await model.delete(url) }
+            } catch {
+                failure = error.localizedDescription
+            }
+            await reload()
+        }
     }
 }
 
@@ -187,6 +214,7 @@ struct HouseSummary: Identifiable, Hashable, Sendable {
     let modified: Date
     let isOpen: Bool
     let isSample: Bool
+    var isDamaged = false
 }
 
 private struct HouseRow: View {
@@ -201,7 +229,7 @@ private struct HouseRow: View {
             Spacer(minLength: Theme.Space.snug)
             if house.isOpen {
                 Image(systemName: "checkmark")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.measured)
                     .accessibilityLabel("open")
             }
@@ -210,6 +238,7 @@ private struct HouseRow: View {
     }
 
     private var detail: String {
+        if house.isDamaged { return "Cannot be read" }
         let rooms = house.rooms == 1 ? "1 room" : "\(house.rooms) rooms"
         let levels = house.levels == 1 ? "1 level" : "\(house.levels) levels"
         if house.isSample { return "Sample · \(rooms) on \(levels) · not saved" }

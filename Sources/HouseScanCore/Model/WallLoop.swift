@@ -11,7 +11,16 @@ public enum WallLoop {
         return outline(of: segments, snapTolerance: snapTolerance)
     }
 
-    public static func outline(of segments: [Segment2], snapTolerance: Double = 0.35) -> [Point2] {
+    public static func outline(of all: [Segment2], snapTolerance: Double = 0.35) -> [Point2] {
+        // A scan sometimes reports a piece of a wall over again, lying on the whole of it.
+        // Going round by way of the piece turns the loop back on itself.
+        let whole = all.filter { piece in
+            !all.contains { other in
+                other.length > piece.length + 0.05
+                    && other.distance(to: piece.a) < 0.05 && other.distance(to: piece.b) < 0.05
+            }
+        }
+        let segments = whole.count >= 3 ? whole : all
         guard segments.count >= 3 else {
             return segments.flatMap { [$0.a, $0.b] }
         }

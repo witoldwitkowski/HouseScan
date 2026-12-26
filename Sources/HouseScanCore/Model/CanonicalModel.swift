@@ -188,6 +188,8 @@ public struct ProjectSettings: Codable, Sendable {
     /// tolerance the app reports. A 1950s lath-and-plaster house and last year's extension
     /// deserve different numbers, and no instrument can tell them apart.
     public var construction: ConstructionErrorModel
+    /// Whether a scan keeps photographs to lay on the walls. They never leave the device.
+    public var photographsSurfaces: Bool
     /// The accuracy the user is aiming for, in metres. Walls wider than this are listed as
     /// needing work — unless the building itself is the limit, in which case they are not.
     public var accuracyTarget: Double
@@ -202,7 +204,8 @@ public struct ProjectSettings: Codable, Sendable {
         ocrConfidenceThreshold: Double = 0.65,
         photoNaming: PhotoNamingConsent = .notAsked,
         construction: ConstructionErrorModel = .typical,
-        accuracyTarget: Double = Length.fromInches(1)
+        accuracyTarget: Double = Length.fromInches(1),
+        photographsSurfaces: Bool = true
     ) {
         self.unitDisplay = unitDisplay
         self.referenceEdge = referenceEdge
@@ -214,6 +217,7 @@ public struct ProjectSettings: Codable, Sendable {
         self.photoNaming = photoNaming
         self.construction = construction
         self.accuracyTarget = accuracyTarget
+        self.photographsSurfaces = photographsSurfaces
     }
 
     /// Older saved projects have neither field.
@@ -234,6 +238,8 @@ public struct ProjectSettings: Codable, Sendable {
             ConstructionErrorModel.self, forKey: .construction) ?? .typical
         accuracyTarget = try c.decodeIfPresent(Double.self, forKey: .accuracyTarget)
             ?? Length.fromInches(1)
+        photographsSurfaces = try c.decodeIfPresent(
+            Bool.self, forKey: .photographsSurfaces) ?? true
     }
 }
 
@@ -250,6 +256,9 @@ public struct Level: Codable, Sendable, Identifiable {
     public var storyIndex: Int?
     /// Identifier of the saved `ARWorldMap` for this level, if one has been stored.
     public var worldMapFilename: String?
+    /// The maps saved from each visit, newest last. A later visit relocalises against one
+    /// so its rooms land in the same coordinates. Optional so older projects still open.
+    public var worldMaps: [SavedWorldMap]?
 
     public init(
         id: LevelID = ID(),
@@ -326,9 +335,9 @@ public struct Room: Codable, Sendable, Identifiable {
     public var placement: RoomPlacement
     /// The shape of the ceiling. Flat unless a reading or the user says otherwise.
     ///
-    /// Stored rather than derived, because a cathedral ceiling cannot be recovered from the
-    /// wall heights alone: RoomPlan reports a wall that runs up to a ridge as a tall
-    /// rectangle, so the slope has to be measured or entered.
+    /// Filled in from the scan when the walls' tops show the slope (`CeilingReader`).
+    /// RoomPlan reports some walls under a ridge as tall rectangles, and then it has to be
+    /// measured or entered.
     public var ceiling: CeilingSurface?
     /// `true` when the floor is open to the level below, as in a stairwell or the lower part
     /// of a double-height space. Such a room gets no floor slab in the exports.
@@ -336,6 +345,21 @@ public struct Room: Codable, Sendable, Identifiable {
     /// `true` when this room is the upper void of a double-height space whose floor belongs
     /// to the level below. It contributes walls but no floor and no separate area.
     public var isOpenToBelow: Bool
+    /// Which AR coordinate frame the room was captured in. Rooms sharing one are already
+    /// lined up with each other and must move together. Nil for rooms kept before this
+    /// was recorded.
+    public var captureFrameID: UUID?
+    /// Where the floor was in that frame, metres. ARKit's zero is wherever the phone was
+    /// when the session began — roughly chest height — not the floor.
+    public var captureFloorHeight: Double?
+    /// The floor's outline as RoomPlan drew it, in the level's plan. Empty when the capture
+    /// had none; nil when the capture has not been read for it.
+    public var scannedOutline: [Point2]?
+    /// Set once walls the scanner drew along their visible face have been moved to the middle
+    /// of the wall. Nil for rooms kept before the difference was known.
+    public var wallsCentred: Bool?
+    /// Photographs with known camera positions, for laying on the room's surfaces.
+    public var surfaceFrames: [SurfaceFrame]?
 
     public init(
         id: RoomID = ID(),
@@ -383,11 +407,22 @@ public struct Room: Codable, Sendable, Identifiable {
     }
 
     /// The room's floor outline, taken from the corrected wall centrelines in order.
+    ///
+    /// Joining nearest wall ends goes astray in a room with many corners and gaps, and the
+    /// loop then crosses itself or leaves out a closet. The scanner's own outline is used
+    /// instead when it does, judged on the walls as scanned so that a correction of an inch
+    /// cannot switch the room from one to the other.
     public var floorOutline: [Point2] {
-        WallLoop.outline(of: walls)
+        let loop = WallLoop.outline(of: walls)
+        guard let scannedOutline, scannedOutline.count >= 3 else { return loop }
+        let area = Polygon2.area(scannedOutline)
+        let asScanned = Polygon2.area(WallLoop.outline(of: walls.map(\.raw.segment)))
+        return Polygon2.isSimple(loop) && abs(asScanned - area) < 0.04 * area
+            ? loop : scannedOutline
     }
 
-    public var floorAreaSquareMetres: Double { Polygon2.area(floorOutline) }
+    /// Between the inside faces of the walls, as a floor is measured.
+    public var floorAreaSquareMetres: Double { Polygon2.area(insideFloorOutline) }
 
     /// The ceiling, falling back to a flat one at the scanned wall height.
     public var ceilingSurface: CeilingSurface {
@@ -410,7 +445,7 @@ public struct Room: Codable, Sendable, Identifiable {
 
     /// Enclosed volume, following the ceiling rather than assuming a box.
     public var volumeCubicMetres: Double {
-        let outline = floorOutline
+        let outline = insideFloorOutline
         guard outline.count >= 3 else { return 0 }
         return Polygon2.area(outline) * ceilingSurface.averageHeight(over: outline)
     }

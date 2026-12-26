@@ -28,6 +28,10 @@ public enum CeilingSurface: Codable, Sendable, Hashable {
     /// hipped cathedral. `flatInset` is how far in from the walls the flat part begins.
     case hipped(ridgeHeight: Double, eaveHeight: Double, flatInset: Double, centre: Point2)
 
+    /// A flat ceiling with sloping strips along some of its walls: a room under a roof, with
+    /// knee walls and dormers between them.
+    case sloped(height: Double, slopes: [CeilingSlope])
+
     // MARK: - Height
 
     /// Ceiling height above the floor at a point in plan.
@@ -61,6 +65,9 @@ public enum CeilingSurface: Codable, Sendable, Hashable {
             // the eave.
             let t = min((distance - flatInset) / max(flatInset, 1e-6), 1)
             return ridgeHeight - (ridgeHeight - eaveHeight) * t
+
+        case .sloped(let height, let slopes):
+            return slopes.reduce(height) { min($0, $1.height(at: point) ?? $0) }
         }
     }
 
@@ -74,6 +81,9 @@ public enum CeilingSurface: Codable, Sendable, Hashable {
         case .shed: "Sloping one way, from the low wall up to the high one"
         case .gabled: "Gabled: two slopes meeting at a ridge"
         case .hipped: "Hipped: slopes on every side rising to a ridge"
+        case .sloped(_, let slopes):
+            slopes.count == 1 ? "Flat, sloping down to one low wall"
+                : "Flat, sloping down to the low walls in \(slopes.count) places"
         }
     }
 
@@ -83,6 +93,7 @@ public enum CeilingSurface: Codable, Sendable, Hashable {
         case .shed(let low, let high, _): min(low, high)
         case .gabled(_, let eave, _, _): eave
         case .hipped(_, let eave, _, _): eave
+        case .sloped(let height, let slopes): slopes.map(\.lowHeight).reduce(height, min)
         }
     }
 
@@ -93,6 +104,7 @@ public enum CeilingSurface: Codable, Sendable, Hashable {
         case .shed(let low, let high, _): max(low, high)
         case .gabled(let ridge, _, _, _): ridge
         case .hipped(let ridge, _, _, _): ridge
+        case .sloped(let height, _): height
         }
     }
 
@@ -118,6 +130,8 @@ public enum CeilingSurface: Codable, Sendable, Hashable {
             return "Cathedral, \(formatter.bothCompact(eave)) at the eaves to \(formatter.bothCompact(ridge)) at the ridge"
         case .hipped(let ridge, let eave, _, _):
             return "Tray or hipped, \(formatter.bothCompact(eave)) at the edge to \(formatter.bothCompact(ridge))"
+        case .sloped(let height, _):
+            return "\(formatter.bothCompact(height)), sloping to \(formatter.bothCompact(eaveHeight)) at the low walls"
         }
     }
 
@@ -163,6 +177,18 @@ public enum CeilingSurface: Codable, Sendable, Hashable {
             if let crossing = wall.lineIntersection(with: ridge) {
                 let t = wall.closestParameter(to: crossing)
                 if t > 1e-6, t < 1 - 1e-6 { breakpoints.insert(t * length) }
+            }
+        }
+
+        // A strip begins abruptly beside a dormer: a point either side of each edge keeps the
+        // step upright.
+        if case .sloped(let top, let slopes) = self {
+            for slope in slopes {
+                for d in slope.crossings(of: wall, top: top) {
+                    for near in [d - 1e-3, d, d + 1e-3] where near > 0 && near < length {
+                        breakpoints.insert(near)
+                    }
+                }
             }
         }
 

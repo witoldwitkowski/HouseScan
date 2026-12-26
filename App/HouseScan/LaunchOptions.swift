@@ -25,6 +25,13 @@ struct LaunchOptions: Sendable {
     var fresh = false
     var construction: ConstructionErrorModel?
 
+    /// Shows the tour, or the scan tips, whether or not they have been seen.
+    var tour = false
+    var scanTips = false
+    /// Anything else on the command line means a test or a screenshot is driving, and wants
+    /// the screen it asked for and not an introduction.
+    var suppressesGuides = false
+
     enum Tab: String { case house, accuracy, review, export }
 
     static let current = LaunchOptions(ProcessInfo.processInfo.arguments)
@@ -40,6 +47,9 @@ struct LaunchOptions: Sendable {
             return arguments[index + 1]
         }
 
+        tour = arguments.contains("--tour")
+        scanTips = arguments.contains("--scan-tips")
+        suppressesGuides = arguments.dropFirst().contains { $0.hasPrefix("--") }
         tab = value(after: "--tab").flatMap(Tab.init(rawValue:)) ?? .house
         roomName = value(after: "--room")
         openPlanForLevel = value(after: "--plan")

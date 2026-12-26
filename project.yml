@@ -42,6 +42,10 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_NSCameraUsageDescription: "HouseScan uses the camera to scan rooms in 3D and to read the display of your laser measure."
         INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "HouseScan can save floor plans and photos of your rooms to your photo library."
+        # Lets the Files app show each house's folder, photographs and raw scans included.
+        INFOPLIST_KEY_UIFileSharingEnabled: YES
+        INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: YES
         CURRENT_PROJECT_VERSION: 1

@@ -8,11 +8,12 @@ import HouseScanCore
 struct AccuracyView: View {
     @Environment(AppModel.self) private var model
     @State private var scope: Scope?
+    @State private var showingHelp = false
 
     enum Scope: String, CaseIterable, Identifiable {
         case needsWork = "To measure"
-        case building = "Building limited"
-        case all = "Every wall"
+        case building = "House limits"
+        case all = "All walls"
         var id: String { rawValue }
     }
 
@@ -52,12 +53,6 @@ struct AccuracyView: View {
                             rule(Theme.rule)
                         }
                     }
-
-                    SectionHead("Where the doubt comes from")
-                        .padding(.horizontal, Theme.Space.section)
-                    SourcesExplainer()
-                        .padding(.horizontal, Theme.Space.section)
-                        .padding(.vertical, Theme.Space.row)
                 }
                 .padding(.bottom, Theme.Space.chapter)
             }
@@ -71,6 +66,12 @@ struct AccuracyView: View {
             // and a large nav title above it spends a third of the screen saying the same
             // thing twice.
             .navigationTitle("Accuracy")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("What the ± means", systemImage: "questionmark") { showingHelp = true }
+                }
+            }
+            .sheet(isPresented: $showingHelp) { HelpSheet(topic: .accuracy) }
             .navigationBarTitleDisplayMode(.inline)
         }
     }
@@ -105,38 +106,15 @@ struct AccuracyView: View {
                 // the many on screen rather than guessing from rendered glyphs.
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("accuracy.worst")
-                Explanation(
-                    "Every dimension in this house is within that of the truth, "
-                    + "19 times out of 20. Your target is "
-                    + DimensionFormatter.standard.tolerance(model.target) + "."
-                )
+                Explanation("That is your least certain wall. The rest are closer. Your target is "
+                            + DimensionFormatter.standard.tolerance(model.target) + ".")
             } else {
-                Text("Nothing measured yet")
+                Text("Scan a room to see how sure its walls are")
                     .font(.title3.weight(.medium))
             }
 
-            if !model.needingReadings.isEmpty {
-                Divider()
-                Label {
-                    Text("\(model.needingReadings.count) wall"
-                         + "\(model.needingReadings.count == 1 ? "" : "s") would improve "
-                         + "with another laser reading.")
-                        .font(.footnote)
-                } icon: {
-                    Image(systemName: "ruler")
-                        .foregroundStyle(Theme.needsWork)
-                }
-            }
-            if !model.limitedByBuilding.isEmpty {
-                Label {
-                    Text("\(model.limitedByBuilding.count) "
-                         + "\(model.limitedByBuilding.count == 1 ? "is" : "are") as good as "
-                         + "they can get. The wall itself is the limit, not the measuring.")
-                        .font(.footnote)
-                } icon: {
-                    Image(systemName: "building.2")
-                        .foregroundStyle(Theme.building)
-                }
+            if !model.accuracy.isEmpty {
+                WallStateBar(counts: model.wallStates).padding(.top, Theme.Space.snug)
             }
         }
         .padding(.vertical, Theme.Space.tight)
@@ -166,21 +144,28 @@ struct AccuracyView: View {
         Group {
             if shown.isEmpty {
                 EmptyState(
-                    icon: scope == .needsWork ? "checkmark.circle" : "building.2",
-                    title: scope == .needsWork ? "Nothing left to measure"
-                                               : "No walls are building-limited",
-                    message: scope == .needsWork
-                        ? "Every wall that a reading could improve has one."
-                        : "Every wall here is still limited by its measurements rather than "
-                          + "by how it was built."
+                    icon: "checkmark.circle",
+                    title: model.accuracy.isEmpty ? "No walls yet"
+                        : scope == .building ? "No walls here" : "Nothing left to measure",
+                    message: model.accuracy.isEmpty ? "They are listed here once you scan a room."
+                        : scope == .building
+                        ? "No wall is held back by how the house was built."
+                        : "Every wall a reading could improve has one."
                 )
             } else {
+                if (scope ?? defaultScope) == .building {
+                    Explanation("These are as good as they can get. The walls bow or lean more "
+                                + "than your target, so measuring again will not help.")
+                        .padding(.horizontal, Theme.Space.section)
+                        .padding(.vertical, Theme.Space.row)
+                }
                 ForEach(shown) { wall in
                     NavigationLink(value: wall.wallID) {
                         HStack(spacing: Theme.Space.snug) {
-                            WallRow(accuracy: wall, target: model.target, showsRoom: true)
+                            WallRow(accuracy: wall, target: model.target,
+                                    scale: model.toleranceScale, showsRoom: true)
                             Image(systemName: "chevron.right")
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(.footnote.weight(.semibold))
                                 .foregroundStyle(.tertiary)
                         }
                         .contentShape(.rect)
@@ -192,7 +177,7 @@ struct AccuracyView: View {
                     rule(Theme.rule)
                 }
 
-                ErrorBudgetKey()
+                ToleranceKey(target: model.target)
                     .padding(.horizontal, Theme.Space.section)
                     .padding(.vertical, Theme.Space.row)
             }
@@ -214,23 +199,44 @@ struct AccuracyView: View {
 struct WallDetailView: View {
     @Environment(AppModel.self) private var model
     let accuracy: WallAccuracy
+    @State private var measuring: HouseScanCore.Measurement?
 
     private var meetsTarget: Bool { accuracy.confidenceInterval95 <= model.target }
+
+    private var room: Room? { model.display.room(id: accuracy.roomID) }
+
+    /// The reading for this wall's length: taken, asked for, or — for a wall too short to
+    /// have been asked about — made up on the spot, so that any wall can be measured.
+    private var reading: HouseScanCore.Measurement? {
+        guard let room, let wall = room.wall(id: accuracy.wallID) else { return nil }
+        let mine = room.measurements.filter { $0.target == .wallLength(wall.id) }
+        return mine.first(where: \.isUsable) ?? mine.first
+            ?? MeasurementPlanner.wallReading(wall)
+    }
 
     var body: some View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: Theme.Space.row) {
+                    if let room {
+                        RoomSketch(room: room, target: .wallLength(accuracy.wallID))
+                            .frame(height: 170)
+                            .clipShape(.rect(cornerRadius: Theme.Radius.card))
+                    }
                     DimensionLabel(metres: accuracy.length, style: .hero)
                     HStack(spacing: Theme.Space.snug) {
                         ToleranceLabel(metres: accuracy.confidenceInterval95,
                                        meetsTarget: meetsTarget)
-                        Text("· 95% confidence")
+                        Text("· right 19 times out of 20")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    ErrorBudgetBar(budget: accuracy.budget, target: model.target, height: 14)
-                    ErrorBudgetKey()
+                    ToleranceMeter(
+                        tolerance: accuracy.confidenceInterval95, target: model.target,
+                        scale: model.toleranceScale,
+                        colour: WallState(accuracy, target: model.target).colour, height: 12
+                    )
+                    ToleranceKey(target: model.target)
                 }
                 .padding(.vertical, Theme.Space.tight)
             } header: {
@@ -239,24 +245,23 @@ struct WallDetailView: View {
 
             Section("What limits it") {
                 ForEach(contributions, id: \.source) { item in
-                    HStack(spacing: Theme.Space.row) {
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(Theme.sourceColour(item.source))
-                            .frame(width: 4, height: 28)
-                        VStack(alignment: .leading, spacing: 1) {
+                    // Ranked bars on one baseline, one colour: the job is to see which is
+                    // biggest. As three hues end to end, two of them could not be told apart.
+                    VStack(alignment: .leading, spacing: Theme.Space.tight) {
+                        HStack {
                             Text(item.source.displayName)
-                                .font(.subheadline)
-                            Text("\(Int((item.share * 100).rounded()))% of the doubt")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Text("\(Int((item.share * 100).rounded()))%")
+                                .dimensionFigures().fontWeight(.medium)
                         }
-                        Spacer()
-                        Text("±" + DimensionFormatter.standard
-                            .tolerance(1.96 * item.sigma, includeMetric: false))
-                            .font(.subheadline)
-                            .dimensionFigures()
-                            .foregroundStyle(.secondary)
+                        .font(.subheadline)
+                        GeometryReader { geo in
+                            Capsule().fill(Theme.measured)
+                                .frame(width: max(geo.size.width * item.share, 3))
+                        }
+                        .frame(height: 6)
                     }
+                    .padding(.vertical, 2)
                 }
             }
 
@@ -267,12 +272,25 @@ struct WallDetailView: View {
                 Text("What to do")
             }
 
-            Section("Details") {
-                FactRow("Reading taken", accuracy.hasLaserReading ? "Yes" : "No, scan only")
-                FactRow("Limited by", accuracy.limitedBy.rawValue.capitalized)
-                FactRow("Lean, floor to ceiling",
-                        "±" + DimensionFormatter.standard.tolerance(
-                            model.settings.construction.plumbRange(wallHeight: 2.4384) / 2))
+            if let reading, let room {
+                Section("Reading") {
+                    if let value = reading.confirmedValue {
+                        FactRow("The meter said", DimensionFormatter.standard.bothCompact(value))
+                    }
+                    Button(reading.isUsable ? "Take it again" : "Measure this wall",
+                           systemImage: "scope") { measuring = reading }
+                    if reading.isUsable {
+                        Button("Remove this reading", systemImage: "trash", role: .destructive) {
+                            model.clearReading(reading.id, inRoom: room.id)
+                        }
+                    }
+                }
+            }
+        }
+        .fieldBook()
+        .sheet(item: $measuring) { measurement in
+            if let room, let level = model.display.levelContaining(roomID: room.id) {
+                MeasureFlowView(measurement: measurement, room: room, level: level)
             }
         }
         .navigationTitle(accuracy.wallLabel)
@@ -308,63 +326,5 @@ private struct ConflictRow: View {
             Explanation(conflict.explanation)
         }
         .padding(.vertical, 2)
-    }
-}
-
-/// The three sources, explained once, where someone would go looking.
-private struct SourcesExplainer: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Space.section) {
-            source(
-                .lidar, "The phone",
-                "LiDAR times a pulse of light, so its error grows with distance and with "
-                + "how obliquely the beam hits a surface. It never measures a corner "
-                + "directly: it fits flat planes and intersects them, and an intersection "
-                + "is less certain than either plane — much less at anything but a right "
-                + "angle. Scanning alone cannot reach an inch, which is why this app asks "
-                + "for laser readings."
-            )
-            source(
-                .laser, "The meter",
-                "About ten times better than the phone, and it barely cares about "
-                + "distance. Its real limit is your aim: a beam a couple of degrees off "
-                + "square measures the diagonal and reads long, never short. Taking the "
-                + "reading again will not average that out — bracing against the wall will."
-            )
-            source(
-                .construction, "The house",
-                "A stud wall bows about a quarter inch over ten feet, leans a little off "
-                + "plumb, and varies in thickness. No instrument reduces any of this. "
-                + model.settings.construction.describe(wallLength: Length.fromFeet(16))
-            )
-
-            Divider()
-
-            Explanation(
-                "A wall longer than about "
-                + DimensionFormatter.standard.feetInches(
-                    model.settings.construction.longestWallMeeting(model.target))
-                + " bows more than your target all by itself, so no number of readings "
-                + "will pin it down to a single figure that tight. Those walls are listed "
-                + "under Building limited, with their real tolerance."
-            )
-        }
-        .padding(.vertical, Theme.Space.snug)
-    }
-
-    private func source(
-        _ kind: ErrorBudget.Source, _ title: String, _ body: String
-    ) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Space.tight) {
-            HStack(spacing: Theme.Space.snug) {
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(Theme.sourceColour(kind))
-                    .frame(width: 12, height: 12)
-                Text(title).font(.subheadline.weight(.semibold))
-            }
-            Explanation(body)
-        }
     }
 }

@@ -13,26 +13,6 @@ struct RootView: View {
 
     enum Destination: Hashable { case house, accuracy, review, export }
 
-    /// What is on top of the tabs, if anything.
-    private enum Modal: String, Identifiable { case referenceEdge, settings; var id: String { rawValue } }
-
-    /// The reference edge outranks settings: it gates every measurement in the project, so
-    /// it is not something to be dismissed by opening something else.
-    private var modal: Binding<Modal?> {
-        Binding(
-            get: {
-                if !model.project.referenceEdgeConfirmed, !model.project.levels.isEmpty {
-                    return .referenceEdge
-                }
-                return showingSettings ? .settings : nil
-            },
-            // The reference edge sheet reports itself until it is answered, so a swipe
-            // brings it straight back rather than leaving SwiftUI's state disagreeing
-            // with the model's.
-            set: { if $0 == nil { showingSettings = false } }
-        )
-    }
-
     /// Lets a screenshot run or a UI test open straight onto a tab.
     private static var initialDestination: Destination {
         switch LaunchOptions.current.tab {
@@ -44,9 +24,19 @@ struct RootView: View {
     }
 
     var body: some View {
+        // In place of the tabs, not over them: a presentation would have to compete with the
+        // sheets and covers the screens underneath raise for themselves.
+        if model.isShowingTour {
+            WelcomeTour().transition(.opacity)
+        } else {
+            tabs.transition(.opacity)
+        }
+    }
+
+    private var tabs: some View {
         TabView(selection: $selection) {
             Tab("House", systemImage: "house", value: Destination.house) {
-                HouseView(showingSettings: $showingSettings)
+                HouseView(showingSettings: $showingSettings) { selection = .export }
             }
             Tab("Accuracy", systemImage: "scope", value: Destination.accuracy) {
                 AccuracyView()
@@ -59,19 +49,37 @@ struct RootView: View {
             }
         }
         .tint(Theme.measured)
-        // One presentation, with the precedence stated instead of left to SwiftUI. Two
-        // sheet modifiers on one view is how the captured-room sheet came to be set up
-        // correctly and never appear; here it would have been settings and the reference
-        // edge, and the reference edge is the one that must win — nothing measured before
-        // it is answered means anything.
-        .sheet(item: modal) { modal in
-            switch modal {
-            case .referenceEdge: ReferenceEdgeSheet()
-            case .settings: SettingsView()
-            }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let failure = model.saveFailure { SaveFailureBanner(reason: failure) }
         }
+        .sheet(isPresented: $showingSettings) { SettingsView() }
         .task {
             if LaunchOptions.current.openSettings { showingSettings = true }
         }
+    }
+}
+
+/// Stays until a save works. An alert would be dismissed and forgotten, and every room
+/// scanned after it would be lost as well.
+private struct SaveFailureBanner: View {
+    @Environment(AppModel.self) private var model
+    let reason: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Theme.Space.row) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("This survey is not being saved").font(Theme.Face.section)
+                Text(reason).font(Theme.Face.note)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            Button("Try again") { model.save() }
+                .buttonStyle(.bordered)
+        }
+        .foregroundStyle(.white)
+        .tint(.white)
+        .padding(Theme.Space.row)
+        .background(Theme.needsWork)
+        .accessibilityElement(children: .contain)
     }
 }

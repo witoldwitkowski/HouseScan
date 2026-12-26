@@ -79,7 +79,8 @@ struct CornerGraphTests {
         for room in level.rooms {
             let insideArea = inside.insideFloorArea(room: room.id)
             #expect(insideArea > 0)
-            #expect(insideArea < room.floorAreaSquareMetres)
+            #expect(insideArea < Polygon2.area(room.floorOutline))
+            #expect(abs(insideArea - room.floorAreaSquareMetres) < 0.05, "the area shown is the inside one")
         }
     }
 }
@@ -378,7 +379,7 @@ struct CorrectionSolverTests {
                         "\(room.name)/\(wall.label) moved too far: \(DimensionFormatter.standard.signedInches(wall.current.length - wall.raw.length))")
             }
             // Rooms stay closed and keep their size.
-            let area = Polygon2.area(room.floorOutline)
+            let area = room.floorAreaSquareMetres
             #expect(area > 0.93 * before.floorAreaSquareMetres)
             #expect(area < 1.07 * before.floorAreaSquareMetres)
         }

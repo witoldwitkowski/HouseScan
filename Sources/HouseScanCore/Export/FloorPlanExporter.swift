@@ -134,6 +134,55 @@ public struct FloorPlanExporter: Sendable {
         return d
     }
 
+    /// A room's name, where to letter it, and how much width there is to do it in. All in
+    /// the drawing's own units.
+    public struct RoomLabel: Sendable, Hashable {
+        public var name: String
+        public var at: PlanDrawing.Point
+        public var width: Double
+        public var height: Double
+    }
+
+    /// The plan without its lettering, and the room names separately.
+    ///
+    /// For a drawing shown small. Text sized for a tabloid sheet is two points high on a
+    /// phone, so the screen letters the names itself at a size that can be read.
+    public func overview(
+        for level: Level, project: Project
+    ) -> (drawing: PlanDrawing, labels: [RoomLabel]) {
+        var exporter = self
+        exporter.style.titleHeight = 0
+        exporter.style.footerHeight = 0
+        exporter.style.margin = 8
+        exporter.style.showDimensions = false
+        exporter.style.showCeilingNotes = false
+        exporter.style.showStairArrows = false
+        var drawing = exporter.render(level: level, project: project, titleBlock: false)
+        drawing.elements.removeAll { if case .text = $0 { true } else { false } }
+
+        let f = exporter.frame(for: level).frame
+        let inside = InsideDimensions(level: level)
+        let labels = level.rooms.compactMap { room -> RoomLabel? in
+            let outline = inside.insideOutline(room: room.id)
+            guard outline.count >= 3 else { return nil }
+            let anchor = Self.labelAnchor(in: outline)
+            func reach(_ step: Point2) -> Double {
+                var p = anchor, distance = 0.0
+                while distance < 30, Polygon2.contains(outline, p) {
+                    p = p + step * 0.1
+                    distance += 0.1
+                }
+                return distance
+            }
+            return RoomLabel(
+                name: room.name, at: f.point(anchor),
+                width: f.length(2 * min(reach(Point2(1, 0)), reach(Point2(-1, 0)))),
+                height: f.length(2 * min(reach(Point2(0, 1)), reach(Point2(0, -1))))
+            )
+        }
+        return (drawing, labels)
+    }
+
     public func svg(for level: Level, project: Project) -> String {
         SVGRenderer().render(drawing(for: level, project: project))
     }

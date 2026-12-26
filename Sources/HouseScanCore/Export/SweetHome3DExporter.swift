@@ -160,8 +160,13 @@ public struct SweetHome3DExporter: Sendable {
                     let profile = surface.profile(along: g.segment)
                     let heightAtStart = profile.first?.height ?? g.height
                     let heightAtEnd = profile.last?.height ?? g.height
-                    let crossesRidge = (profile.map(\.height).max() ?? 0)
-                        > max(heightAtStart, heightAtEnd) + 1e-4
+                    let crossesRidge = profile.contains { point in
+                        // Any bend at all, not only a peak: a wall cut at one corner is not
+                        // one long slope either.
+                        let t = point.distance / max(g.length, 1e-6)
+                        let straight = heightAtStart + (heightAtEnd - heightAtStart) * t
+                        return point.height > straight + 0.03
+                    }
 
                     let height = crossesRidge
                         ? (profile.map(\.height).max() ?? g.height)

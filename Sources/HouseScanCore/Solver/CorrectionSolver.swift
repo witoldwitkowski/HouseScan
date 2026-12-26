@@ -438,9 +438,15 @@ public struct CorrectionSolver: Sendable {
 
             let room = level.rooms[ri]
             let existing = room.ceilingSurface
-            let eave = eaveReadings.isEmpty
+            var eave = eaveReadings.isEmpty
                 ? existing.eaveHeight
                 : eaveReadings.reduce(0, +) / Double(eaveReadings.count)
+            // Under a mostly flat ceiling "the ceiling height" is as likely to be the flat
+            // part as the low walls. Whichever it is closer to is the one that was measured.
+            if case .sloped(let top, _) = existing, !eaveReadings.isEmpty, ridgeReadings.isEmpty,
+               abs(eave - top) < abs(eave - existing.eaveHeight) {
+                eave = existing.eaveHeight + (eave - top)
+            }
 
             // With no ridge reading, a ceiling already known to slope keeps its slope: the
             // whole surface shifts so the eaves match what was measured. Reading one height
@@ -496,6 +502,13 @@ public struct CorrectionSolver: Sendable {
             return .gabled(ridgeHeight: ridge, eaveHeight: eave, ridge: line, halfSpan: halfSpan)
         case .hipped(_, _, let inset, let centre):
             return .hipped(ridgeHeight: ridge, eaveHeight: eave, flatInset: inset, centre: centre)
+        case .sloped(_, let slopes):
+            let lift = eave - existing.eaveHeight
+            return .sloped(height: ridge, slopes: slopes.map { slope in
+                var slope = slope
+                slope.lowHeight += lift
+                return slope
+            })
         case .flat:
             return slopedCeiling(for: room, eave: eave, ridge: ridge)
         }
@@ -857,11 +870,14 @@ public struct CorrectionSolver: Sendable {
 
             var step: [Double]?
             var attempts = 0
+            var smallest = Double.infinity
             while attempts < 12 {
                 var damped = jtj
                 for i in 0..<n { damped[i][i] += lambda * max(jtj[i][i], 1e-9) + 1e-12 }
                 let rhs = jtr.map { -$0 }
                 if let s = LinearAlgebra.solveSPD(damped, rhs) ?? LinearAlgebra.solveLU(damped, rhs) {
+                    // The first try is the least damped: how far there was left to go.
+                    if attempts == 0 { smallest = s.map(abs).max() ?? 0 }
                     var candidate = state
                     for i in 0..<n { candidate[i] += s[i] }
                     let candidateCost = cost(constraints: constraints, state: candidate)
@@ -877,7 +893,12 @@ public struct CorrectionSolver: Sendable {
                 attempts += 1
             }
 
-            guard let step else { break } // no downhill step available
+            guard let step else {
+                // No downhill step. Within a hundredth of a millimetre of the bottom that is
+                // rounding in the sums, and the answer has been reached.
+                converged = smallest < 1e-5
+                break
+            }
             let maxMove = step.map(abs).max() ?? 0
             if maxMove < stepTolerance {
                 converged = true

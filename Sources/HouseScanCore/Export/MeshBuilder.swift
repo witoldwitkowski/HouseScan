@@ -118,6 +118,15 @@ public struct Mesh: Sendable {
         guard points.count >= 3 else { return }
         let ring = Polygon2.counterClockwise(points)
         let centroid = Polygon2.centroid(ring)
+        // A fan only stays inside a room whose every corner can be seen from its middle.
+        guard Polygon2.isFan(ring) else {
+            for triangle in Polygon2.triangles(ring) {
+                let base = positions.count
+                positions += triangle.map { PlanProjection.world($0, elevation: elevation) }
+                faces.append(faceUp ? [base, base + 1, base + 2] : [base, base + 2, base + 1])
+            }
+            return
+        }
         let base = positions.count
         positions.append(PlanProjection.world(centroid, elevation: elevation))
         for p in ring {
@@ -187,7 +196,7 @@ public struct MeshBuilder: Sendable {
                 guard !builtWalls.contains(key) else { continue }
                 builtWalls.insert(key)
 
-                let openings = cutOpenings ? room.openings(onWall: wall.id) : []
+                let openings = cutOpenings ? level.openings(through: wall, of: room) : []
                 var mesh = Mesh(name: "\(slug)_\(Self.slug(wall.label))")
                 addWall(
                     g, openings: openings, elevation: level.elevation,
@@ -206,7 +215,16 @@ public struct MeshBuilder: Sendable {
                 if !floor.isEmpty { floors.meshes.append(floor) }
             }
 
-            if includeCeilings {
+            // The sloping parts are always built: they are as much wall as ceiling, and
+            // without them the low walls end in mid-air.
+            if case .sloped = room.ceilingSurface {
+                var slopes = Mesh(name: "\(slug)_slopes")
+                for facet in room.ceilingSurface.facets(over: room.floorOutline)
+                where facet.slope != nil || includeCeilings {
+                    slopes.addSheet(facet.corners, floorElevation: level.elevation)
+                }
+                if !slopes.isEmpty { structure.meshes.append(slopes) }
+            } else if includeCeilings {
                 var ceiling = Mesh(name: "\(slug)_ceiling")
                 let outline = InsideDimensions(level: level).insideOutline(room: room.id)
                 let surface = room.ceilingSurface
@@ -337,6 +355,19 @@ public struct MeshBuilder: Sendable {
 }
 
 extension Mesh {
+    /// A thin sheet that can be seen from both sides.
+    mutating func addSheet(_ corners: [(plan: Point2, height: Double)], floorElevation: Double) {
+        guard corners.count >= 3 else { return }
+        for lift in [0.0, 0.02] {
+            let base = positions.count
+            positions += corners.map {
+                PlanProjection.world($0.plan, elevation: floorElevation + $0.height + lift)
+            }
+            let ring = corners.indices.map { base + $0 }
+            faces.append(lift == 0 ? ring.reversed() : ring)
+        }
+    }
+
     /// A ceiling that follows a sloped surface, as a fan from the room's centre.
     ///
     /// The centre vertex is lifted to the surface's own height there, so a cathedral's apex
