@@ -1,11 +1,14 @@
 # App Store and TestFlight text
 
-Draft. Nothing here has been sent to App Store Connect yet.
+The description and the tester notes are in TestFlight. The rest is a draft and has not been sent to
+App Store Connect.
 
-- **Name:** HouseScan
+- **Name:** HouseScan - Intelligent Scan (on the phone: HouseScan)
 - **Subtitle:** Scan rooms, get floor plans
 - **Category:** Utilities; secondary Productivity
 - **Keywords:** lidar,floor plan,3d,room,measure,laser,house,blueprint,usdz,renovation,dimensions,survey
+- **Page:** https://goofflinebydesign.com/apps/housescan/ (privacy: https://goofflinebydesign.com/privacy/)
+- **Screenshots:** `screenshots/`, 1320 x 2868, all of the sample house
 - **Bundle ID:** com.housescan.HouseScan
 
 ## Promotional text
@@ -25,7 +28,7 @@ TAKE IT WITH YOU
 Export floor plans as PDF or SVG, a room inventory as PDF, a USDZ 3D model, or a Sweet Home 3D file.
 
 YOURS
-No account and no ads. Your scans stay on your device. If you want room names and a second opinion on your scan, you can add your own OpenRouter key. HouseScan asks before it sends any photographs.
+No account and no ads. Your scans stay on your device. If you would like room names suggested for you, you can add your own OpenRouter key. HouseScan asks before it sends any photographs.
 
 Scanning needs a device with LiDAR. A sample house is included so you can look around first. Dimensions are estimates and are not a substitute for a professional survey.
 

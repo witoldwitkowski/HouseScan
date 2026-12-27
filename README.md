@@ -8,7 +8,7 @@ corrects the walls and shows what is still worth measuring.
 - See the whole house, a floor or a single room in 3D
 - An error estimate for every wall, split between the phone, the meter and the building
 - Export USDZ, floor plans (PDF, SVG), a room inventory (PDF) and Sweet Home 3D
-- Everything stays on the phone. An optional review uses your own OpenRouter key, and asks first
+- Everything stays on the phone. Optional room-name suggestions use your own OpenRouter key, and ask first
 
 ![The house screen](screenshots/01-house.png)
 
